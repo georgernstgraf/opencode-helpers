@@ -108,9 +108,13 @@ into theme concepts follow "Concept Boundaries and Splitting"
 ([FILE-TEMPLATES.md](./FILE-TEMPLATES.md)) and are proven lossless: the
 set of moved blocks must be byte-identical to the original.
 
-Legacy files without frontmatter are tolerated (OKF conformance is
-permissive, OKF-SPEC.md §11) but MUST receive the envelope the next time
-the skill touches them — no big-bang migration is required.
+A file without frontmatter is **not conformant**: OKF-SPEC.md §11 requires
+a parseable frontmatter block in every non-reserved `.md` file, and the
+"permissive" part of §11 covers optional fields, unknown types, unknown
+keys and broken links — never a missing block. `okf-check` therefore
+reports it as an error. Such a file receives the envelope at the start of
+the next persistence run in that repository (step 1, "Envelope
+migration"), not only when the run has another reason to touch it.
 
 **Active files** (must match current HEAD; no superseded entries):
 HANDOFF.md, DECISIONS.md, ARCHITECTURE.md, CONVENTIONS.md, PITFALLS.md,
@@ -126,8 +130,8 @@ here): HISTORY.md (one file, never split, never pruned) and the
 ### 1. Discovery
 
 - Start at `docs/ai/index.md` (OKF §8 progressive disclosure) if it
-  exists; it lists what is present, including legacy files, and points
-  at `hosts/index.md` and `topics/index.md`.
+  exists; it lists what is present and points at `hosts/index.md` and
+  `topics/index.md`.
 - If the session has a **host context** (an SSH target, a host-named
   directory, `EDV/Deployed/<host>/`, a hostname in the task), read
   `hosts/<host>/index.md` and the topic files it links before writing
@@ -136,12 +140,28 @@ here): HISTORY.md (one file, never split, never pruned) and the
 - For a **multi-host subsystem**, read `topics/index.md` and the
   matching `topics/<thema>.md`, plus the host bundles it names.
 - Read all existing files in `docs/ai/` (including `hosts/` and
-  `topics/` subtrees) to understand what is already persisted. Files
-  WITHOUT frontmatter are legacy-but-valid; any file you end up editing
-  must first receive the OKF envelope (see [FILE-TEMPLATES.md](./FILE-TEMPLATES.md),
-  "Frontmatter Envelope").
+  `topics/` subtrees) to understand what is already persisted.
 - If the directory does not exist, create it (with `index.md` and
   `log.md`).
+
+**Envelope migration (start of every run):**
+
+- Every non-reserved `.md` file without a parseable frontmatter block
+  receives the envelope from
+  [FILE-TEMPLATES.md](./FILE-TEMPLATES.md), "Frontmatter Envelope".
+  `okf-check --root docs/ai` lists them as `missing frontmatter block`.
+- Migration is mechanical: prepend the envelope and leave the body
+  byte-identical. Append-only files (`HISTORY.md`, the chroniken) lose
+  nothing by it because no entry is rewritten. A migrated file carries
+  `generated` but no `verified` — nothing was re-checked.
+- Before migrating, copy `docs/ai/` outside the repository (e.g. to
+  `/tmp/opencode/<repo>-okf-before/`) and prove the migration lossless:
+  `okf-check --root docs/ai --preserve-from <copy>` (exit 0).
+- Migrated files count as touched by this run: `index.md` and `log.md`
+  include them (step 5b).
+- A file without an envelope is never an accepted intermediate state. A
+  bundle with an unmigrated file is not conformant, and the confirmation
+  step (step 9) cannot pass.
 - If a file does not exist, create it with the template in
   [FILE-TEMPLATES.md](./FILE-TEMPLATES.md). A host or topic file is
   only created when it will hold **at least two entries** — a single
@@ -411,17 +431,17 @@ the link.
   and for each show the number of entries added, updated, or removed.
 - Confirm the OKF state of every file **this run created or modified**
   (parseable frontmatter, non-empty `type`; `index.md` regenerated;
-  `log.md` records this run — OKF-SPEC.md §11). List any remaining
-  legacy files (no frontmatter) with a one-line note that they are
-  tolerated and migrate on their next touch. Never migrate untouched
-  files just to make the confirmation pass — that would be the
-  big-bang migration this skill forbids.
+  `log.md` records this run — OKF-SPEC.md §11). Files migrated in step 1
+  ("Envelope migration") belong on this list.
 - **Run the bundle checker** — it is part of this skill, so it is always
   available:
   `python3 <skill-dir>/scripts/okf-check --root docs/ai` (where
   `<skill-dir>` is this skill's directory, `skills/knowledge-persistence`).
   It verifies conformance (frontmatter, reserved filenames), that every
   `index.md` links all concepts of its directory, and that links resolve.
+  The run is not finished while it reports an error: a remaining
+  `missing frontmatter block` means the envelope migration in step 1 was
+  skipped — migrate, do not explain the error away.
   After a move or a split, prove losslessness against the previous state:
   `okf-check --root docs/ai --preserve-from <exported-old-tree>`.
   Project-specific required frontmatter keys go into a JSON rules file,

@@ -43,9 +43,12 @@ Envelope rules:
   `status: deprecated` only when every entry in it is no longer active.
 - `stale_after` (OKF-SPEC.md §5.5): optional; set it only for files with a
   known deadline (e.g. a STATE focus expected to change within a week).
-- Legacy files without frontmatter are tolerated (OKF conformance is
-  permissive, §11) but MUST be migrated the next time the skill touches
-  them. Migration means: prepend the envelope, keep the body intact.
+- A file without frontmatter is not conformant (§11 requires the block in
+  every non-reserved `.md` file; `okf-check` reports it as an error). The
+  skill migrates such files at the start of its next run in the
+  repository (SKILL.md step 1, "Envelope migration"). Migration means:
+  prepend the envelope, keep the body byte-identical, write no
+  `verified`.
 - Project-specific required frontmatter keys are NOT enforced by forking
   the checker: they go into a JSON rules file passed to the Skill-Checker
   (`--rules <file.json>`, e.g. `{"Foliensatz": ["title", "quellen",
@@ -110,8 +113,9 @@ yields two concepts worth less than the original and breaks links.
   **Update** for the original).
 - The Confirmation step (SKILL.md step 9) lists every split
   explicitly — a split is never silent.
-- A split performed in a legacy repo migrates only the moved entries;
-  unrelated legacy files stay untouched until their own next touch.
+- A split does not migrate anything: files without frontmatter are
+  covered by the envelope migration at the start of the run (SKILL.md
+  step 1), independently of any split.
 
 ## Host and Topic Bundles (`hosts/`, `topics/`)
 
@@ -570,8 +574,7 @@ okf_version: "0.2"
 
 # Knowledge Bundle Index
 
-Short pointers; open individual concept files for details. Files
-without frontmatter are legacy-but-tolerated and migrate on next touch.
+Short pointers; open individual concept files for details.
 
 ## Active Files
 * [HANDOFF.md](HANDOFF.md) - Open tasks for the next session (host-tagged)
@@ -618,9 +621,9 @@ Then, in order (skip files the index says are absent):
 
 Knowledge files follow the Open Knowledge Format v0.2 (see
 `skills/knowledge-persistence/OKF-SPEC.md` in opencode-helpers when
-editing): each has YAML frontmatter with `type` and trust fields.
-Legacy files without frontmatter are tolerated but migrate on next
-persistence run.
+editing): each has YAML frontmatter with `type` and trust fields. A
+file without frontmatter is not conformant and is migrated at the start
+of the next persistence run.
 
 If `HANDOFF.md` contains open tasks, complete them before starting
 any new work unless the user explicitly says otherwise.

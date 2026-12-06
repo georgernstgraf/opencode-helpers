@@ -48,8 +48,9 @@ Then, in order:
 8. `docs/ai/HISTORY.md` (reference only — read last, as needed)
 
 Knowledge files follow the Open Knowledge Format v0.2 (Spec:
-`skills/knowledge-persistence/OKF-SPEC.md`); Legacy-Files ohne
-Frontmatter sind toleriert und migrieren beim nächsten Touch.
+`skills/knowledge-persistence/OKF-SPEC.md`); eine Datei ohne
+Frontmatter ist nicht konform und wird zu Beginn des nächsten
+Persistence-Laufs migriert.
 
 If the user says "continue", "resume", or "finish where we left off":
 read and act on HANDOFF.md immediately without asking clarifying questions. If `HANDOFF.md` contains open tasks, complete them before starting any new work unless the user explicitly says otherwise.
