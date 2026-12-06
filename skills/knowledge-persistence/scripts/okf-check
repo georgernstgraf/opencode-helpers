@@ -29,7 +29,9 @@ Usage:
     --preserve-from DIR   Compare non-empty lines of an older tree with the
                           current tree. Every line of the old tree must still
                           appear (multiset comparison). Used to prove that a
-                          migration moved text instead of dropping it.
+                          migration moved text instead of dropping it. The
+                          directory must exist: a missing one is a usage
+                          error (exit 2), never an empty "0/0 preserved".
     --allow-missing NAME  Link targets whose basename is in NAME (comma-
                           separated, repeatable) and that do not exist are
                           reported as an info line (LOCAL:) instead of a
@@ -407,7 +409,13 @@ def main():
     concepts = len(concept_files(root))
     status = 0
     if args.preserve_from:
-        status = check_preservation(os.path.abspath(args.preserve_from),
+        old_tree = os.path.abspath(args.preserve_from)
+        if not os.path.isdir(old_tree):
+            # A missing old tree has 0 lines, and "0/0 preserved" would
+            # be a vacuous pass -- refuse instead.
+            print("ERROR: --preserve-from: directory not found: " + old_tree)
+            return 2
+        status = check_preservation(old_tree,
                                     root, args.max_report, args.allow_lost)
     if errors:
         print("FAIL: %d conformance error(s), %d warning(s), %d concepts" %

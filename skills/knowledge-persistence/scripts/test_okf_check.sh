@@ -171,6 +171,12 @@ else
 fi
 rm "$TMP/c9/LOCAL.md"
 
+# 10: --preserve-from with a directory that does not exist -> usage
+#     error, never a vacuous "0/0 preserved" pass (opencode-helpers#143)
+assert 2 "--preserve-from: directory not found" \
+    python3 -I "$CHECKER" --root "$TMP/c6/new" \
+    --preserve-from "$TMP/c6/does-not-exist"
+
 # ------------------------------------------------------------------ result
 elapsed=$((SECONDS - t0))
 if [ "$fails" -ne 0 ]; then
