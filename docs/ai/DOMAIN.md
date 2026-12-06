@@ -1,3 +1,11 @@
+---
+type: Domain Notes
+title: Domain Knowledge
+description: Business rules and domain relationships not obvious from code.
+tags: [helpers, domain]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+status: stable
+---
 # Domain Knowledge
 
 Business rules and domain relationships not obvious from code.

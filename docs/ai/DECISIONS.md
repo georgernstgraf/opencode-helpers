@@ -1,7 +1,22 @@
+---
+type: Decisions
+title: Architectural Decisions
+description: Architectural and technical decisions still in force, with rationale.
+tags: [helpers, decisions]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:41:30Z-12-06T12:39:48Z }
+status: stable
+---
 # Architectural Decisions
 
 Records architectural and technical decisions with rationale.
 Each entry documents WHAT was decided and WHY.
+
+## 2026-12-06: Ohne Frontmatter nicht konform — Migration zu Beginn jedes Persistence-Laufs (#143)
+- **Choice**: OKF-SPEC.md §11 gilt wörtlich: Jede nicht reservierte `.md`-Datei in `docs/ai/` trägt einen parsbaren YAML-Vorspann mit `type`, und `okf-check` meldet einen fehlenden Vorspann als Fehler (Exit 1). Der Skill `knowledge-persistence` versieht zu Beginn jedes Laufs jede Datei ohne Vorspann mit dem Envelope („Envelope migration“, Schritt 1): nur voranstellen, Body byte-identisch, kein `verified`, Verlustfreiheit per `okf-check --preserve-from`. Die Regel aus #128, unberührte Dateien nie zu migrieren, ist aufgehoben.
+- **Reason**: SKILL.md und FILE-TEMPLATES.md nannten Dateien ohne Vorspann „tolerated“ und beriefen sich auf die „permissive“ Konformität in §11. Das war ein Lesefehler: Die Liste in §11 betrifft optionale Felder, unbekannte Typen und Keys, kaputte Links und fehlende `index.md`-Dateien, nicht den Vorspann selbst. Seit #141 den Checker in den Skill geholt hat, scheiterte der Bestätigungsschritt deshalb in jedem noch nicht migrierten Repo — am 2026-12-06 in 13 von 14 geprüften Repos unter `~/repos/georgernstgraf/`.
+- **Considered**: Fehlenden Vorspann nur als Warnung melden, solange das Bündel kein `okf_version` deklariert (verworfen — der Checker wäre bei einem nicht konformen Bündel grün, und die Verschärfung hinge an einem optionalen Feld); den Check auf die berührten Dateien beschränken (verworfen — ein roter Lauf, dessen Fehler erwartet sind, überdeckt echte Fehler wie kaputte Links); die übrigen Repos per Sweep migrieren (verworfen — sie migrieren beim nächsten Lauf des Skills im jeweiligen Repo).
+- **Tradeoff**: Der erste Lauf in einem noch nicht migrierten Repo ändert zusätzlich alle Dateien ohne Vorspann — ein größerer Diff, aber mechanisch und per `--preserve-from` geprüft. `generated.at` einer migrierten Datei nennt den Zeitpunkt der Migration, nicht die letzte inhaltliche Änderung.
+- **Issue**: #143
 
 ## 2026-11-22: Commands dateibasiert + `/tmpissue` folgt dem `issue-workflow`-Skill (#138)
 - **Choice**: Slash-Kommandos werden ausschließlich als Dateien unter `commands/<name>.md` gepflegt und global über den Symlink `~/.config/opencode/commands` → `opencode-helpers/commands` geladen (dieselbe Kette wie `skills`/`agents`). Inline-Definitionen in `opencode.json` (`commands.<name>.template`) entfallen; die Blöcke auf **think** (`~/.config/opencode/opencode.json` + SVN-Template) sind entfernt, auf **dell** steht das Entfernen noch aus (nur vom Host selbst). `commands/tmpissue.md` ist gleichzeitig auf den vollen Workflow gezogen: es **verweist** auf das Skill `issue-workflow` statt eine eigene Prozedur zu erfinden — Pre-flight inkl. `gh repo view`-Scope, Titel/Body-Parsing, das dreistufige **Duplicate-Check-Gate** (Issue-Suche, `in:title,body`, offene PRs; 2–4 unterscheidungskräftige Terme + breiteste-Nomen-Fallback; Treffer lesen), die Entscheidungsmatrix inkl. Pflicht-Rückfrage bei ≥2 Kandidaten, Trace-Zeile im Body, Sub-Issue-Link via Sub-Issues-API (`--input`, Datenbank-`id`), Ansage der Issue-Nummer und Löschen von `/tmp/issue.md` nur nach erfolgreicher Anlage.

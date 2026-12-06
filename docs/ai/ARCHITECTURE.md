@@ -1,3 +1,11 @@
+---
+type: Architecture
+title: Architecture
+description: Living structural map of the system.
+tags: [helpers, architecture]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+status: stable
+---
 # Architecture
 
 Living structural map of the system as of 2026-10-25.
@@ -98,7 +106,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `teach` | Teach the user a new skill or concept | Direct invocation |
 | `lehrplan` | Austrian HTL teaching repos: Gegenstand identification incl. conformity check, RIS sync with Novellen-Check (NOR-Kopf method), year-wise curriculum extraction into `lehrplan/` | Natural language ("Unterricht", "RIS sync", "Lehrplan extrahieren") |
 
-Long reference material lives in sibling files next to a skill's `SKILL.md`, linked as `[X.md](./X.md)` and loaded only on demand: `codebase-audit/{AXES,TOOLS}.md`, `grading-shared/EMAIL-EXAMPLES.md`, `knowledge-persistence/FILE-TEMPLATES.md`, `lehrplan/{KLASSEN-ZUORDNUNG,SPENGERGASSE-KLASSEN,RIS-PRAXIS,ERLAEUTERUNGS-QUALITAET}.md`, `repograde/REPORT-FORMAT.md`, `projectgrade/REPORT-FORMAT.md`. The links are guarded by `tests/test_skill_links.py`.
+Long reference material lives in sibling files next to a skill's `SKILL.md`, linked by a relative link (`./X.md`) and loaded only on demand: `codebase-audit/{AXES,TOOLS}.md`, `grading-shared/EMAIL-EXAMPLES.md`, `knowledge-persistence/FILE-TEMPLATES.md`, `lehrplan/{KLASSEN-ZUORDNUNG,SPENGERGASSE-KLASSEN,RIS-PRAXIS,ERLAEUTERUNGS-QUALITAET}.md`, `repograde/REPORT-FORMAT.md`, `projectgrade/REPORT-FORMAT.md`. The links are guarded by `tests/test_skill_links.py`.
 
 ## Knowledge Files (`docs/ai/`)
 

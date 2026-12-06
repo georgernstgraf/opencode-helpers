@@ -1,3 +1,11 @@
+---
+type: History Archive
+title: History
+description: Chronological archive of superseded decisions and pruned entries.
+tags: [helpers, history]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+status: stable
+---
 # History
 
 Chronological archive of superseded decisions and pruned entries.

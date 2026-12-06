@@ -1,3 +1,11 @@
+---
+type: Handoff
+title: Handoff
+description: Open tasks for the next session.
+tags: [helpers, handoff]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:41:30Z }
+status: stable
+---
 Open tasks:
 
 1. [ ] #138 Nachlauf **dell** (einziger offener Host): Inline-Block
@@ -36,8 +44,14 @@ Open tasks:
       Ausnahme für form-übergreifende Planung), GRG-SWP. Pro Repo als Befund
       melden und (nach Rücksprache) auf Fach-/Zweig-Ebene umstellen. Prüfen, ob
       `kompetenzmodule/` je Fach ans `lehrplan/`-Root wandert.
+7. [ ] claw: `/tmp/opencode/` gehört `catchlogx` (Modus 775, beobachtet
+       2026-12-06) — Sessions des Users `georg` können dort keine
+       Unterverzeichnisse anlegen (`mkdir: Permission denied`). Klären, ob
+       das Verzeichnis flottenweit für alle Agent-User schreibbar sein
+       soll (z. B. `chmod 1777` oder eigene Gruppe mit `setgid`); bis
+       dahin nutzt eine `georg`-Session auf claw `mktemp -d` unter `/tmp`.
 
-Last updated: 2026-11-22.
+Last updated: 2026-12-06.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 

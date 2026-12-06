@@ -1,3 +1,11 @@
+---
+type: Conventions
+title: Conventions
+description: Coding patterns, naming rules and style agreements.
+tags: [helpers, conventions]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+status: stable
+---
 # Conventions
 
 Coding patterns, naming rules, and style agreements for this project.
@@ -66,7 +74,7 @@ Follow these without question. Do not deviate unless explicitly told.
 - Shared facts have exactly one home; every other document references it by name instead of restating it.
 - Grading: the German/UTF-8 output rule, the address-style class table, email/database rules, and the missing-email protocol live only in `grading-shared`. Per-question point totals live only in `knowledge-exam`.
 - Search: the parameter schema lives in the `deepseek-search` skill's tool table; do not add a second table for the same schema. Search skills are split by role: `deepseek-search` is the advertised entry point (provider chain), `searxng` is the hidden backend manual (engine chain, instance contract).
-- Skill reference material (examples, format templates, domain detail) lives in sibling files linked as `[X.md](./X.md)`; every such link must resolve. Guard: `tests/test_skill_links.py`.
+- Skill reference material (examples, format templates, domain detail) lives in sibling files linked by a relative link (`./X.md`); every such link must resolve. Guard: `tests/test_skill_links.py`.
 
 ## Search Strategy
 

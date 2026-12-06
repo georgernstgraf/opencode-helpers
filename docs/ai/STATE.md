@@ -3,14 +3,24 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-11-26T18:35:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:41:30Z-12-06T12:40:59Z }
 status: stable
 ---
 # Project State
 
-Current status as of 2026-11-26.
+Current status as of 2026-12-06.
 
 ## Current Focus
+**Frontmatter-Pflicht geklärt (#143, 2026-12-06):** Eine Datei ohne
+OKF-Vorspann ist nicht konform (OKF-SPEC.md §11), `okf-check` meldet sie als
+Fehler. Der Skill `knowledge-persistence` migriert solche Dateien zu Beginn
+jedes Laufs (Schritt 1 „Envelope migration“, nur voranstellen, Verlustfreiheit
+per `--preserve-from`); damit ist die Regel aus #128 aufgehoben, unberührte
+Dateien nie zu migrieren. Die Wissensdateien dieses Repos tragen seit
+`191ddc2` den Vorspann, `okf-check --root docs/ai` läuft mit Exit 0. Ein
+zweiter Fund: `--preserve-from` mit nicht vorhandenem Verzeichnis war falsch
+grün (Exit 0, „0/0 preserved“) und ist jetzt ein Nutzungsfehler (Exit 2).
+
 **OKF-Bundle-Checker konsolidiert (#141, 2026-11-26):** Der generische
 Bundle-Checker lebt als Skill-Script
 `skills/knowledge-persistence/scripts/okf-check` (stdlib-only, `python3 -I`,

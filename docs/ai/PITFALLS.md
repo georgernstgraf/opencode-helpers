@@ -1,3 +1,11 @@
+---
+type: Pitfalls
+title: Pitfalls
+description: Things that do not work, subtle bugs and non-obvious constraints.
+tags: [helpers, pitfalls]
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:41:30Z-12-06T12:39:48Z }
+status: stable
+---
 # Pitfalls
 
 Things that do not work, subtle bugs, and non-obvious constraints.
@@ -5,6 +13,8 @@ Read this file carefully before making changes in affected areas.
 
 ## General
 
+- `okf-check` reports a file without frontmatter as `missing frontmatter block` (error, exit 1). OKF-SPEC.md §11 requires the block in every non-reserved `.md` file; its "permissive" list covers optional fields, unknown types and keys, broken links and missing `index.md` files — never a missing block. Do not soften the checker: the `knowledge-persistence` skill migrates such files at the start of its next run (SKILL.md step 1, "Envelope migration"). Observed 2026-12-06: the confirmation step failed this way in 13 of 14 repositories under `~/repos/georgernstgraf/`.
+- `okf-check --preserve-from <dir>` needs an existing directory. A mistyped or uncreated path used to report `OK: 0/0 non-empty lines preserved` and exit 0 — a vacuous pass; since #143 it is a usage error (exit 2).
 - Always read existing files before editing - OpenCode requires this.
 - Never assume a library is available - check imports/package files first.
 - OpenCode may show linked skills as `None` when `SKILL.md` files are missing required YAML frontmatter.
@@ -23,9 +33,9 @@ Read this file carefully before making changes in affected areas.
 - Host-local endpoints in shared skills break off-host — and since 2026-10-19 (#112) shared tooling ships **no endpoints at all**: the searxng skill takes its instances from the host overlay (`SEARXNG_PRIMARY`/`SEARXNG_FALLBACK`). Never add built-in endpoints (localhost OR domain names) to shared tooling.
 - When refactoring shared content into `grading-shared`, keep grading-specific logic (date filtering, homework weighting) in the consuming skill — only truly shared protocols belong in `grading-shared`.
 - The `repograde` skill now handles both full-history and date-filtered grading; there is no separate `repogradesince` skill or command.
-- Reference/illustrative material may live in sibling `*.md` files next to a `SKILL.md` (loaded on demand; the skill loader reads only `SKILL.md`). Runtime-critical instructions must stay in `SKILL.md`; sibling content must be linked as `[X.md](./X.md)`. `tests/test_skill_links.py` validates every `](./…)` link in `skills/*/SKILL.md` only — illustrative `./src/...` links inside sibling format templates are intentionally not checked.
+- Reference/illustrative material may live in sibling `*.md` files next to a `SKILL.md` (loaded on demand; the skill loader reads only `SKILL.md`). Runtime-critical instructions must stay in `SKILL.md`; sibling content must be linked by a relative link (`./X.md`). `tests/test_skill_links.py` validates every `](./…)` link in `skills/*/SKILL.md` only — illustrative `./src/...` links inside sibling format templates are intentionally not checked.
 - When extracting a section that contains a fenced code block with Markdown headings, promote heading levels fence-aware (track the ` ``` ` toggles) — a blanket `###`→`##` replace corrupts headings inside the template code block.
-- `tests/test_skill_links.py` scans every `](./…)` link in `skills/*/SKILL.md`, including links **inside fenced code blocks** — an illustrative example link like `[x](./lesson.html)` fails the guard. Write example paths as plain backticked text (`` `lesson.html` ``), not as Markdown links.
+- `tests/test_skill_links.py` scans every `](./…)` link in `skills/*/SKILL.md`, including links **inside fenced code blocks** — an illustrative example link to `./lesson.html` fails the guard. Write example paths as plain backticked text (`` `lesson.html` ``), not as Markdown links.
 
 ## Full Sync / Git
 
