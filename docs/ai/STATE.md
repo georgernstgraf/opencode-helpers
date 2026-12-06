@@ -3,7 +3,7 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:41:30Z-12-06T12:40:59Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:44:43Z-12-06T12:41:30Z-12-06T12:40:59Z }
 status: stable
 ---
 # Project State
@@ -11,6 +11,8 @@ status: stable
 Current status as of 2026-12-06.
 
 ## Current Focus
+**Repository Freshness in den globalen Anweisungen (#144, 2026-12-06):** `AGENTS.global.md` verlangt jetzt, dass eine Sitzung jedes Repo, das nicht dem Stand von GitHub entspricht, vor jeder Arbeit aktualisiert — `git fetch`, dann `git pull --ff-only`, aber nur ohne offene Änderungen und ohne ungepushte Commits. Mit lokalen Inhalten bleibt das Repo unverändert, und der Stand wird gemeldet. Umgesetzt in `73dab76`.
+
 **Frontmatter-Pflicht geklärt (#143, 2026-12-06):** Eine Datei ohne
 OKF-Vorspann ist nicht konform (OKF-SPEC.md §11), `okf-check` meldet sie als
 Fehler. Der Skill `knowledge-persistence` migriert solche Dateien zu Beginn

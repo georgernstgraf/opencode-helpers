@@ -6,3 +6,4 @@
 * **Update**: Replaced 4 illustrative `./X.md` links that `okf-check` reported as broken with plain text in [ARCHITECTURE.md](ARCHITECTURE.md), [CONVENTIONS.md](CONVENTIONS.md) and [PITFALLS.md](PITFALLS.md).
 * **Update**: Added 1 entry to [STATE.md](STATE.md).
 * **Creation**: Created [index.md](index.md).
+* **Update**: Added 1 entry to [CONVENTIONS.md](CONVENTIONS.md) and 1 entry to [STATE.md](STATE.md) (#144, `73dab76`).

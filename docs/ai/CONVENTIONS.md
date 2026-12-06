@@ -3,7 +3,7 @@ type: Conventions
 title: Conventions
 description: Coding patterns, naming rules and style agreements.
 tags: [helpers, conventions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:44:43Z-12-06T12:39:48Z }
 status: stable
 ---
 # Conventions
@@ -87,6 +87,7 @@ Follow these without question. Do not deviate unless explicitly told.
 
 ## Development & Git Workflow
 
+- **Repository Freshness (`AGENTS.global.md`, #144):** A repository that is not on the state of its GitHub remote is brought up to date before any work in it, whenever a session starts or returns to it: `git fetch`, then `git pull --ff-only` — only without uncommitted changes and without unpushed commits. With local changes the repository stays untouched (no pull, stash or reset) and the state is reported. Multi-remote repositories follow `fork-policy`; the fleet-wide routine is `full-sync`.
 - **Whole-repo audits** run through the `codebase-audit` skill: four axes (security in depth, structure/layers, coupling/entanglement, architecture/deep modules), deterministic tools first, interactive steering via `grilling`, then one epic with formally linked sub-issues.
 - **Trunk-Based Development (CRITICAL):** Do not create feature branches or pull requests in this repository. All changes must be committed and pushed directly to the `main` branch.
 - **Commit Messages with Issues:** When working on a specific issue, always include the issue number in the commit message (e.g., `feat: ... (#123)`).
