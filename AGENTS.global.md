@@ -51,6 +51,25 @@ agent-private memory. The `knowledge-persistence` skill describes the how
 (section "2b. Observed Drift"); a single observation is enough for a task,
 not necessarily for a replacement statement.
 
+## Repository Freshness
+
+- A repository whose state does not match its GitHub remote is brought up
+  to date before any work in it — whenever a session starts or returns to
+  a repository, not only at session start.
+- Check with `git fetch` and compare against the tracked upstream of the
+  current branch. Fetching never changes the working copy.
+- Update with `git pull --ff-only` only when the repository holds nothing
+  local: no uncommitted changes (staged or unstaged) and no unpushed
+  commits. Untracked files do not block the update; git aborts the pull if
+  one would be overwritten, and that abort is reported.
+- With local changes, leave the repository as it is: no pull, no stash, no
+  reset. Report the state (how far behind, what is local) and let the user
+  decide.
+- A failed pull stops the work in that repository and is reported
+  immediately.
+- Repositories with more than one remote follow the `fork-policy` skill.
+  Bringing the whole fleet up to date is the `full-sync` skill.
+
 ## Headless Agent Jobs
 
 - Any unattended opencode run (systemd timer, cron, CI, scripted
