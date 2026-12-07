@@ -11,7 +11,9 @@ metadata: { "openclaw": { "emoji": "🔍" }, "opencode/autoinvoke": false }
 > **`deepseek_search`** tool from the `deepseek-search` skill — it routes to the
 > chains documented here whenever SearXNG is the right backend. If a session
 > has no `deepseek_search` tool but does have `searxng_search`, that tool is
-> this skill's own MCP server and works exactly as described below.
+> this skill's own MCP server and works exactly as described below. Both house
+> tools rank ahead of the built-in `websearch` tool (`AGENTS.global.md`,
+> section "Web Search").
 
 Search the web using self-hosted SearXNG instances. **This skill is
 instance-neutral**: it ships no endpoints and no credentials. Which instance(s)

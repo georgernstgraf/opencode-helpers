@@ -8,9 +8,10 @@ status: stable
 ---
 # Project State
 
-Current status as of 2026-12-06.
+Current status as of 2026-12-07.
 
 ## Current Focus
+**Suchtool-Rangordnung in den globalen Anweisungen (#145, 2026-12-07):** `AGENTS.global.md` hat eine Sektion „Web Search“: Eine Websuche läuft durch das Haussuch-Tool, das erste vorhandene gewinnt — `deepseek_search` (Skill `deepseek-search`, Code Mode `tools.deepseek.search`), dann `searxng_search`; das eingebaute `websearch` dient nur einer Session ohne beide. Die Skill-Beschreibung nennt den Vorrang jetzt selbst. Anlass: Agenten griffen am verfügbaren `deepseek_search` vorbei zum eingebauten Tool. In drei frischen Sessions griff danach jede zum Haussuch-Tool. Guard: `tests/test_search_precedence.py`. Offen (Georgs Entscheidung): das eingebaute Tool per `"websearch": false` hart abschalten.
 **Repository Freshness in den globalen Anweisungen (#144, 2026-12-06):** `AGENTS.global.md` verlangt jetzt, dass eine Sitzung jedes Repo, das nicht dem Stand von GitHub entspricht, vor jeder Arbeit aktualisiert — `git fetch`, dann `git pull --ff-only`, aber nur ohne offene Änderungen und ohne ungepushte Commits. Mit lokalen Inhalten bleibt das Repo unverändert, und der Stand wird gemeldet. Umgesetzt in `73dab76`.
 
 **Frontmatter-Pflicht geklärt (#143, 2026-12-06):** Eine Datei ohne

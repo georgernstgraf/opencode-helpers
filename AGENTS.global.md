@@ -85,6 +85,20 @@ not necessarily for a replacement statement.
 - Pin the agent too (`--agent <id>`) when the job depends on a specific system
   prompt or permission set.
 
+## Web Search
+
+- A web search runs through the **house search tool**, first one the session
+  has wins: `deepseek_search` (the `deepseek-search` skill; Code Mode
+  `tools.deepseek.search`), then `searxng_search` (SearXNG-only hosts). The
+  built-in `websearch` tool serves a session that has neither.
+- Reason: the house tools are the user's own search stack (DeepSeek Search
+  API, self-hosted SearXNG with the paid Brave tier) and the one search path
+  they are meant to run through.
+- Code Mode lists the tool as `deepseek (1 tool, none shown)` — no
+  description, but live. Find its call path with
+  `search({ query: "deepseek" })` before concluding the session has no house
+  search.
+
 ## Context Economy (Subagent Delegation)
 
 - **Measured, not theoretical (2026-11-13/14, `polished-recognition` epic

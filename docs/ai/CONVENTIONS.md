@@ -79,6 +79,7 @@ Follow these without question. Do not deviate unless explicitly told.
 ## Search Strategy
 
 - **One entry point:** use the `deepseek_search` tool. It routes to SearXNG by itself (SearXNG-only hosts and SearXNG-only parameters); do not reach for `searxng_search` unless this session has no `deepseek_search`.
+- **Search-tool precedence (`AGENTS.global.md`, #145):** the house tools (`deepseek_search` → `searxng_search`) rank ahead of the built-in `websearch` tool, which serves only a session that has neither. The order lives in the global policy's section "Web Search" because a rule in this file is read only while working in this repo; guard: `tests/test_search_precedence.py`.
 - **Freshness First:** For rapidly evolving topics (e.g., new AI models, recent software releases), always pass `time_range` (e.g., `month` or `week`). On DeepSeek this becomes `after:<date>`, which filters on **publication date** — undated pages drop out; if the expected sources are undated, use explicit `after`/`before` or drop the filter and read the result dates.
 - **Exact Matching:** Use double quotes for specific version numbers or model names (e.g., `"Gemma 4"`, `"RTX 2070 Super"`) to avoid generic results.
 - **Noise Reduction:** Filter irrelevant documentation sites with `site:` (restrict) or `-site:` (exclude) operators — e.g. `-site:developer.mozilla.org` when legacy web standards flood the results.

@@ -1,6 +1,6 @@
 ---
 name: deepseek-search
-description: "Search the web via the DeepSeek Search API, falling back to a self-hosted SearXNG instance; on hosts without a DeepSeek key it runs SearXNG only (e.g. school hosts). Use when the user asks to search the web, find information, look something up, wants current/latest sources, needs news or fresh release dates, restricts a search to a site or a date range, or when only the deepseek_search tool is available. Do not use for fetching a single known URL."
+description: "The house web search tool, used ahead of the built-in websearch tool: DeepSeek Search API, falling back to a self-hosted SearXNG instance; on hosts without a DeepSeek key it runs SearXNG only (e.g. school hosts). Use when the user asks to search the web, find information, look something up, wants current/latest sources, needs news or fresh release dates, or restricts a search to a site or a date range. Do not use for fetching a single known URL."
 metadata: { "opencode/autoinvoke": true }
 ---
 
@@ -18,7 +18,9 @@ searches SearXNG only, and neither can reach the other's credentials.
 > **Tool availability:** if this session has no `deepseek_search` tool, the host
 > registered no `deepseek` MCP server — use the `searxng` skill's
 > `searxng_search` tool instead. If it has `deepseek_search`, always prefer it:
-> it routes to SearXNG itself when needed.
+> it routes to SearXNG itself when needed. Both house tools rank ahead of the
+> built-in `websearch` tool — the order lives in `AGENTS.global.md`, section
+> "Web Search". In Code Mode the call is `tools.deepseek.search`.
 
 ## Architecture
 
