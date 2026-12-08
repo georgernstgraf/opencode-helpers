@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — unabhängiger Reviewer für Pläne und Code. Prüft jede Aussage selbst am Repository und urteilt in einem festen JSON-Format; nur belegte, wesentliche Mängel sind blocking. Read-only.
 mode: subagent
-model: cortecs/kimi-k3.1-pro
+model: opencode-go/kimi-k3.1-pro
 permissions:
   - action: edit
     resource: "*"

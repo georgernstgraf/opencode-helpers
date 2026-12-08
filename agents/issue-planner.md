@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — liest Onboarding, Issue und Code und schreibt einen umsetzbaren Plan mit Checkliste, offenen Fragen und Abschlussbedingung. Schreibt nur die Plan-Datei, nie das Repository.
 mode: subagent
-model: cortecs/glm-5.3-flash
+model: zai-coding-plan/glm-5.3-flash
 permissions:
   - action: edit
     resource: "*"

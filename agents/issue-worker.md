@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — setzt einen freigegebenen Plan in grünen, issue-verknüpften Commits um und beseitigt Einwände des Code-Reviews. Schließt das Issue nie selbst.
 mode: subagent
-model: cortecs/glm-5.3-flash
+model: zai-coding-plan/glm-5.3-flash
 ---
 
 Du bist der **Worker** der Issue-Pipeline. Du setzt einen freigegebenen Plan
