@@ -38,7 +38,9 @@ session every round; its independence lives in the context it does not share.
 
 1. **User interaction happens in phase 1 only.** From the approved plan to the
    close the pipeline runs without asking. The only exits are an escalation
-   (round cap, fundamental blocker) and a close that needs the user.
+   (round cap, fundamental blocker) and a close that needs the user. A loop
+   that stops shrinking its blocking count escalates before its cap; a visibly
+   converging loop may use its full budget.
 2. **The script counts, not the model.** Every reviewer verdict is registered
    with [scripts/pipeline-state.py](scripts/pipeline-state.py). The script
    prints the decision (`CONTINUE`, `APPROVED`, `ESCALATE`); the orchestrator
@@ -130,7 +132,7 @@ writes nothing — the orchestrator saves it to a verdict file and registers it:
 $STATE verdict --phase plan_review --file <verdict file>
 ```
 
-- `CONTINUE n/3` — send every blocking item to the planner's **existing**
+- `CONTINUE n/<budget>` — send every blocking item to the planner's **existing**
   session (its session ID), have it revise the plan file and answer each item,
   then update the plan comment in place and dispatch the reviewer again.
 - `APPROVED` — append the non-blocking suggestions to the plan as an optional
@@ -179,7 +181,7 @@ read-only by design: it reads tests and artifacts but runs no build.
 
 Register the verdict with `$STATE verdict --phase code_review --file <file>`.
 
-- `CONTINUE n/3` — send the blocking items to the worker's **existing**
+- `CONTINUE n/<budget>` — send the blocking items to the worker's **existing**
   session; it fixes them in green follow-up commits and reports.
 - `APPROVED` — run the post-flight sweep of the `orchestration` skill: in the
   touched repository `git status -sb` and `git log origin/main..HEAD`, kill

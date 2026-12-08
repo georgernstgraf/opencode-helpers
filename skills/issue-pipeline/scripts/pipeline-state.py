@@ -36,7 +36,7 @@ import pwd
 import sys
 import tempfile
 
-MAX_ROUNDS = 3
+MAX_ROUNDS = 5
 PHASES = ["planning", "plan_review", "implementation", "code_review", "closing"]
 LOOP_PHASES = ("plan_review", "code_review")
 NEXT_AFTER = {"plan_review": "implementation", "code_review": "closing"}
