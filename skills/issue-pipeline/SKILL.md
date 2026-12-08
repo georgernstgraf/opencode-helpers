@@ -24,9 +24,9 @@ or the code — that is what keeps its context small enough to hold the loops.
 
 | Role | Agent file | Model |
 | --- | --- | --- |
-| Planner (flash) | `agents/issue-planner.md` | `cortecs/glm-5.3-flash` |
-| Reviewer (independent) | `agents/issue-reviewer.md` | `cortecs/kimi-k3.1-pro` |
-| Worker (flash) | `agents/issue-worker.md` | `cortecs/glm-5.3-flash` |
+| Planner (flash) | `agents/issue-planner.md` | `opencode-go/deepseek-v4.1-flash` |
+| Reviewer (independent) | `agents/issue-reviewer.md` | `zai-coding-plan/glm-5.4#high` |
+| Worker (flash) | `agents/issue-worker.md` | `opencode-go/deepseek-v4.1-flash` |
 
 The reviewer comes from a different model family than the planner and worker
 on purpose: a same-family reviewer shares the planner's blind spots.
@@ -145,7 +145,7 @@ To update the comment in place:
 
 If the reviewer fails to start or reports a provider error (quota, rate limit,
 authentication — not a poor review), dispatch it again with the `model`
-parameter set to `cortecs/glm-5.4#high` and say so in the report.
+parameter set to `zai-coding-plan/glm-5.4#high` and say so in the report.
 
 ## Phase 3 — Implementation (autonomous)
 

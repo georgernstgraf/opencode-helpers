@@ -3,7 +3,7 @@
 Three things are pinned here, all host-independent:
 
 1. The loop cap lives in a script, not in the model's memory. `pipeline-state.py`
-   must escalate at the third contested verdict, leave a loop only on an
+   must escalate at the fifth contested verdict, leave a loop only on an
    approved verdict, and refuse a phase jump that skips a precondition.
 2. The reviewer comes from another model family than the planner and the
    worker (a same-family reviewer shares the planner's blind spots), and
@@ -88,7 +88,7 @@ class AgentPinTest(unittest.TestCase):
                 encoding="utf-8")), "model")
             for name in (PLANNER, REVIEWER, WORKER)
         }
-        self.assertEqual(family(models[REVIEWER]), "kimi", models)
+        self.assertEqual(family(models[REVIEWER]), "glm", models)
         self.assertNotEqual(family(models[REVIEWER]), family(models[PLANNER]))
         self.assertNotEqual(family(models[REVIEWER]), family(models[WORKER]))
 
@@ -105,7 +105,7 @@ class AgentPinTest(unittest.TestCase):
     def test_flash_roles_run_on_the_flash_model(self):
         for name in (PLANNER, WORKER):
             head = frontmatter((AGENTS / (name + ".md")).read_text(encoding="utf-8"))
-            self.assertEqual(field(head, "model"), "cortecs/glm-5.3-flash", name)
+            self.assertEqual(field(head, "model"), "opencode-go/deepseek-v4.1-flash", name)
 
 
 class TmpDirTest(unittest.TestCase):
@@ -192,23 +192,27 @@ class PipelineStateTest(unittest.TestCase):
         self.state("comment", "--id", "42")
         self.enter("plan_review")
         self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
-                         "CONTINUE 1/3: 1 blocking")
+                         "CONTINUE 1/5: 1 blocking")
         self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
-                         "CONTINUE 2/3: 1 blocking")
+                         "CONTINUE 2/5: 1 blocking")
         self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
-                         "ESCALATE plan_review cap 3 reached: 1 blocking")
-        self.assertEqual(self.rounds()["plan_review"], 3)
+                         "CONTINUE 3/5: 1 blocking")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
+                         "CONTINUE 4/5: 1 blocking")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
+                         "ESCALATE plan_review cap 5 reached: 1 blocking")
+        self.assertEqual(self.rounds()["plan_review"], 5)
         self.assertEqual(json.loads(self.state("show").stdout)["phase"], "plan_review")
 
     def test_no_verdict_is_accepted_after_the_cap(self):
         self.init()
         self.state("comment", "--id", "42")
         self.enter("plan_review")
-        for _ in range(3):
+        for _ in range(5):
             self.verdict("plan_review", OBJECTED)
         result = self.verdict("plan_review", APPROVED)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.rounds()["plan_review"], 3)
+        self.assertEqual(self.rounds()["plan_review"], 5)
 
     def test_approval_opens_the_next_phase(self):
         self.init()
