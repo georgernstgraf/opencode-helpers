@@ -44,12 +44,15 @@ Open tasks:
       Ausnahme für form-übergreifende Planung), GRG-SWP. Pro Repo als Befund
       melden und (nach Rücksprache) auf Fach-/Zweig-Ebene umstellen. Prüfen, ob
       `kompetenzmodule/` je Fach ans `lehrplan/`-Root wandert.
-7. [ ] claw: `/tmp/opencode/` gehört `catchlogx` (Modus 775, beobachtet
-       2026-12-06) — Sessions des Users `georg` können dort keine
-       Unterverzeichnisse anlegen (`mkdir: Permission denied`). Klären, ob
-       das Verzeichnis flottenweit für alle Agent-User schreibbar sein
-       soll (z. B. `chmod 1777` oder eigene Gruppe mit `setgid`); bis
-       dahin nutzt eine `georg`-Session auf claw `mktemp -d` unter `/tmp`.
+7. [x] claw: `/tmp/opencode/` gehört `catchlogx` (Modus 775, beobachtet
+       2026-12-06) — Sessions des Users `georg` konnten dort keine
+       Unterverzeichnisse anlegen. Erledigt am 2026-12-08 durch die Regel
+       „Per-user temp directory“ in `AGENTS.global.md` (`/tmp/opencode-<username>`,
+       #146); das Verzeichnis trägt inzwischen Modus 1777.
+8. [ ] Folge #146 → #147: Die Skills `orchestration`, `repograde`,
+       `grading-shared`, `knowledge-assessment` und `knowledge-persistence`
+       nennen noch `/tmp/opencode/...`. Auf das per-User-Verzeichnis
+       (`/tmp/opencode-<username>`, Regel in `AGENTS.global.md`) umstellen.
 
 Last updated: 2026-12-06.
 

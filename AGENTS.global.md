@@ -108,7 +108,13 @@ not necessarily for a replacement statement.
   inline debugging.
 - **Trigger.** More than one file, more than one verification cycle, or a
   read whose value is a summary → load the `orchestration` skill, run it in
-  waves with a spec file per unit (`/tmp/opencode/specs/<issue>-<wave>.md`).
+  waves with a spec file per unit (`<tmpdir>/specs/<issue>-<wave>.md`).
+- **Per-user temp directory.** Working files outside the repository (specs,
+  state, intermediates) go to `/tmp/opencode-<username>`, created with mode
+  700 — `/tmp/opencode` is not writable for every agent user on multi-user
+  hosts. If that name already exists and belongs to someone else, use a
+  fresh `mktemp -d` instead. Skills that still name `/tmp/opencode/...`
+  are followed as written until they are migrated (#147).
 - The main session's context is the scarcest resource. Delegate
   context-heavy, well-specified units to a fresh subagent instead of
   running them inline — large file reads, verbose verification, batch

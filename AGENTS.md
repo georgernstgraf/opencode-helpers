@@ -131,6 +131,14 @@ The following skills have NO slash commands. Invoke them by natural language:
     ends the calling session. There is no manual `opencode upgrade`: the
     service upgrades itself via `ExecStartPre`, the bots via `npx …@latest`.
 
+**Issue Pipeline** — has the slash command `/issue <N>`: a flash agent plans
+the issue with the user, an independent reviewer verifies the plan, a flash
+agent implements it, the reviewer checks the code, and the issue is closed.
+From the approved plan to the close it runs without asking. Without a number,
+`/issue` lists the open issues of the current repository to pick from.
+Natural language: "issue pipeline", "run the pipeline for issue N"
+  → load and execute the `issue-pipeline` skill.
+
 ## Skill Source Rule
 
 This repo is the **single global skill source** (linked via `~/.config/opencode/skills`).

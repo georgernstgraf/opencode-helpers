@@ -1,0 +1,269 @@
+"""Guards the issue pipeline (`/issue <N>` → `issue-pipeline` skill).
+
+Three things are pinned here, all host-independent:
+
+1. The loop cap lives in a script, not in the model's memory. `pipeline-state.py`
+   must escalate at the third contested verdict, leave a loop only on an
+   approved verdict, and refuse a phase jump that skips a precondition.
+2. The reviewer comes from another model family than the planner and the
+   worker (a same-family reviewer shares the planner's blind spots), and
+   every agent file pins its model explicitly — an unpinned sub-agent would
+   silently follow the newest catalog model.
+3. The model table in the skill and the agent files never drift apart.
+"""
+
+import importlib.util
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "skills" / "issue-pipeline" / "scripts" / "pipeline-state.py"
+SKILL = ROOT / "skills" / "issue-pipeline" / "SKILL.md"
+AGENTS = ROOT / "agents"
+
+PLANNER = "issue-planner"
+REVIEWER = "issue-reviewer"
+WORKER = "issue-worker"
+
+MODEL = re.compile(r"^[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*(#[a-z]+)?$")
+FIELD = r"^\s*{field}\s*:\s*(.+?)\s*$"
+
+
+def frontmatter(text):
+    """The raw YAML frontmatter block of an agent file (no delimiters)."""
+    if not text.startswith("---"):
+        raise AssertionError("no frontmatter")
+    return text[3 : text.index("\n---", 3)]
+
+
+def field(text, name):
+    match = re.search(FIELD.format(field=name), text, re.MULTILINE)
+    return match.group(1).strip().strip('"\'') if match else None
+
+
+def run(*args):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True
+    )
+
+
+def family(model):
+    return model.split("/", 1)[1].split("-", 1)[0]
+
+
+APPROVED = {"verdict": "approved", "blocking": [], "non_blocking": []}
+OBJECTED = {
+    "verdict": "objections",
+    "blocking": [{"id": "B1", "location": "a.py:1", "problem": "p",
+                  "evidence": "e", "required_change": "r"}],
+    "non_blocking": [],
+}
+
+
+class AgentPinTest(unittest.TestCase):
+    def test_every_agent_pins_mode_and_model(self):
+        offenders = []
+        for path in sorted(AGENTS.glob("*.md")):
+            head = frontmatter(path.read_text(encoding="utf-8"))
+            if not field(head, "description"):
+                offenders.append("{}: no description".format(path.stem))
+            if field(head, "mode") not in ("primary", "subagent", "all"):
+                offenders.append("{}: no valid mode".format(path.stem))
+            model = field(head, "model")
+            if not model or not MODEL.match(model):
+                offenders.append("{}: no pinned provider/model".format(path.stem))
+        self.assertEqual(offenders, [], "; ".join(offenders))
+
+    def test_reviewer_is_from_another_family_than_flash_agents(self):
+        models = {
+            name: field(frontmatter((AGENTS / (name + ".md")).read_text(
+                encoding="utf-8")), "model")
+            for name in (PLANNER, REVIEWER, WORKER)
+        }
+        self.assertEqual(family(models[REVIEWER]), "kimi", models)
+        self.assertNotEqual(family(models[REVIEWER]), family(models[PLANNER]))
+        self.assertNotEqual(family(models[REVIEWER]), family(models[WORKER]))
+
+    def test_skill_table_names_the_pinned_models(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        missing = [
+            name for name in (PLANNER, REVIEWER, WORKER)
+            if field(frontmatter((AGENTS / (name + ".md")).read_text(
+                encoding="utf-8")), "model") not in skill
+            or "agents/{}.md".format(name) not in skill
+        ]
+        self.assertEqual(missing, [], "skill table drifted from agents/")
+
+    def test_flash_roles_run_on_the_flash_model(self):
+        for name in (PLANNER, WORKER):
+            head = frontmatter((AGENTS / (name + ".md")).read_text(encoding="utf-8"))
+            self.assertEqual(field(head, "model"), "cortecs/glm-5.3-flash", name)
+
+
+class TmpDirTest(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("pipeline_state", SCRIPT)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+
+    def test_creates_private_per_user_directory(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = self.module.user_tmpdir(base=base, user="alice")
+            self.assertEqual(path, os.path.join(base, "opencode-alice"))
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o700)
+            self.assertEqual(self.module.user_tmpdir(base=base, user="alice"), path)
+
+    def test_falls_back_when_the_name_belongs_to_someone_else(self):
+        with tempfile.TemporaryDirectory() as base:
+            taken = os.path.join(base, "opencode-alice")
+            os.mkdir(taken)
+            real = os.stat(taken)
+            foreign = mock.Mock(st_uid=real.st_uid + 1, st_mode=real.st_mode)
+            with mock.patch.object(os, "stat", return_value=foreign):
+                result = self.module.user_tmpdir(base=base, user="alice")
+            self.assertNotEqual(result, taken)
+            self.assertTrue(result.startswith(os.path.join(base, "opencode-alice-")))
+
+
+class PipelineStateTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = self._tmp.name
+        self.repo = os.path.join(self.base, "repo")
+        os.mkdir(self.repo)
+        self.args = ["--tmpdir", self.base]
+
+    def state(self, *args):
+        return run(*self.args, *args)
+
+    def init(self):
+        return self.state("init", "--repo", "owner/repo", "--issue", "7")
+
+    def enter(self, phase):
+        return self.state("enter", "--phase", phase)
+
+    def verdict(self, phase, payload):
+        path = os.path.join(self.base, "verdict.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            if isinstance(payload, str):
+                handle.write(payload)
+            else:
+                json.dump(payload, handle)
+        return self.state("verdict", "--phase", phase, "--file", path)
+
+    def rounds(self):
+        return json.loads(self.state("show").stdout)["rounds"]
+
+    def test_init_is_idempotent(self):
+        self.assertEqual(self.init().stdout.strip(), "NEW planning")
+        self.assertEqual(self.init().stdout.strip(), "RESUME planning")
+
+    def test_loops_need_their_precondition(self):
+        self.init()
+        self.assertNotEqual(self.enter("plan_review").returncode, 0)
+        self.state("comment", "--id", "42")
+        self.assertEqual(self.enter("plan_review").stdout.strip(), "ENTER plan_review")
+        self.assertNotEqual(self.enter("code_review").returncode, 0)
+
+    def test_code_review_needs_a_base_commit(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        self.verdict("plan_review", APPROVED)
+        self.assertNotEqual(self.enter("code_review").returncode, 0)
+        self.state("base", "--sha", "abc123")
+        self.assertEqual(self.enter("code_review").stdout.strip(), "ENTER code_review")
+
+    def test_base_is_refused_outside_the_implementation_phase(self):
+        self.init()
+        self.assertNotEqual(self.state("base", "--sha", "abc123").returncode, 0)
+
+    def test_three_contested_rounds_escalate(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
+                         "CONTINUE 1/3: 1 blocking")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
+                         "CONTINUE 2/3: 1 blocking")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).stdout.strip(),
+                         "ESCALATE plan_review cap 3 reached: 1 blocking")
+        self.assertEqual(self.rounds()["plan_review"], 3)
+        self.assertEqual(json.loads(self.state("show").stdout)["phase"], "plan_review")
+
+    def test_no_verdict_is_accepted_after_the_cap(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        for _ in range(3):
+            self.verdict("plan_review", OBJECTED)
+        result = self.verdict("plan_review", APPROVED)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.rounds()["plan_review"], 3)
+
+    def test_approval_opens_the_next_phase(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        self.assertEqual(self.verdict("plan_review", OBJECTED).returncode, 0)
+        self.assertEqual(self.verdict("plan_review", APPROVED).stdout.strip(),
+                         "APPROVED after round 2 -> implementation")
+        self.assertEqual(self.state("verdict", "--phase", "plan_review", "--file",
+                                    os.devnull).returncode, 3)
+        self.state("base", "--sha", "abc123")
+        self.enter("code_review")
+        self.assertEqual(self.verdict("code_review", APPROVED).stdout.strip(),
+                         "APPROVED after round 1 -> closing")
+
+    def test_invalid_verdicts_are_rejected_without_counting(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        bad = [
+            "not json",
+            {"verdict": "objections"},
+            {"verdict": "maybe", "blocking": [], "non_blocking": []},
+            {"verdict": "approved", "blocking": OBJECTED["blocking"], "non_blocking": []},
+            {"verdict": "objections", "blocking": [], "non_blocking": []},
+            {"verdict": "objections", "blocking": "B1", "non_blocking": []},
+        ]
+        for payload in bad:
+            result = self.verdict("plan_review", payload)
+            self.assertNotEqual(result.returncode, 0, payload)
+            self.assertTrue(result.stderr.strip(), payload)
+        self.assertEqual(self.rounds()["plan_review"], 0)
+
+    def test_commands_without_a_state_file_are_refused(self):
+        self.assertNotEqual(self.state("show").returncode, 0)
+        self.assertNotEqual(self.enter("plan_review").returncode, 0)
+        self.assertNotEqual(self.state("base", "--sha", "abc123").returncode, 0)
+
+    def test_a_second_state_file_makes_the_target_ambiguous(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        folder = os.path.join(self.base, "issue-pipeline")
+        with open(os.path.join(folder, "other-1.json"), "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        self.assertNotEqual(self.state("show").returncode, 0)
+
+    def test_state_file_lives_outside_the_repository(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.assertEqual(os.listdir(self.repo), [])
+        self.assertEqual(
+            sorted(os.listdir(os.path.join(self.base, "issue-pipeline"))),
+            ["owner-repo-7.json"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

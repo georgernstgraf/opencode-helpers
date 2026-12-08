@@ -28,12 +28,16 @@ persisted to a structured set of knowledge files in `docs/ai/`.
 | Agent | Purpose | Model |
 |-------|---------|-------|
 | `lehrplan-annotator` | Authors the Erläuterungs-Ebene (KM-Überblicke, Lernziel- und Lehrstoff-Erläuterungen as blockquote annotations) for HTL curriculum extracts per the `lehrplan` skill's quality criteria; law text stays untouched | `cortecs/glm-5.3#high` (non-flash — explanation authoring needs the strongest language model) |
+| `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `cortecs/glm-5.3-flash` |
+| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `cortecs/kimi-k3.1-pro` (another model family than the flash agents) |
+| `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `cortecs/glm-5.3-flash` |
 
 ## Commands (`commands/`)
 
 | Command | Purpose | Delegates to |
 |---------|---------|-------------|
 | `/improve` | Planning-only analysis of commands/skills for inconsistencies | none |
+| `/issue` | Run issue N through the plan → plan review → implementation → code review → close pipeline; without a number, list the open issues to pick from | `issue-pipeline` |
 | `/knowledge-assess` | Assess student knowledge-check submissions | `knowledge-assessment` |
 | `/knowledge-exam` | Generate a German mini-exam from Git history | `knowledge-exam` |
 | `/knowledge-persist` | Persist session context into docs/ai/ files | `knowledge-persistence` |
@@ -79,6 +83,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `tests/test_opencode_searxng.py` | MCP protocol (`initialize`/`tools/list`) and hermetic `tools/call` integration in a temp skill layout |
 | `tests/test_skill_links.py` | Every `](./…)` link in a `skills/*/SKILL.md` resolves to an existing sibling file |
 | `tests/test_commands.py` | Command layer guard: every `commands/*.md` has frontmatter `description` + non-empty body, and no checked-in `opencode.json` defines inline `commands.<name>.template` (drift source of #138) |
+| `tests/test_issue_pipeline.py` | Issue pipeline guards: every `agents/*.md` pins `mode` and `model`, the reviewer is from another model family than the flash agents, the skill's model table matches the agent files; `pipeline-state.py` escalates at the third contested verdict, leaves a loop only on `approved`, refuses phase jumps without their precondition and rejects invalid verdicts without counting them; per-user temp directory (mode 700, fallback when the name belongs to another user) |
 
 ## Skills (`skills/`)
 
@@ -98,6 +103,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `knowledge-exam` | Generate German knowledge-check exams and solution files | `/knowledge-exam` |
 | `knowledge-persistence` | Persist session context into structured docs/ai/ knowledge files; **always ends with its own commit + push** of the knowledge files (issue-referenced; `svn ci` in SVN), never closes issues | `/knowledge-persist` or natural language triggers ("persist knowledge") |
 | `orchestration` | Scope-gated coordination for large work: decompose into sub-issues, delegate implementation to sub-agents, verify behind a hard test gate | Natural language ("large", multi-session work) |
+| `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close. The loop cap of three rounds and the phase order live in `scripts/pipeline-state.py`, not in the model's memory | `/issue <N>` or natural language ("issue pipeline") |
 | `projectgrade` | Grade student project repositories holistically based on Git commits, GitHub Issues, Pull Requests, and further measurable contributions | Direct skill invocation |
 | `repograde` | Grade student repositories (full or date-filtered) in single-repo or bulk mode with plan presentation; writes outputs (incl. `noten.tsv`) into `<subject>-T/<kohorte>/<datum>_<slug>/` and commits that run folder there | Direct skill invocation |
 | `deepseek-search` | Web search via the DeepSeek Search API with the SearXNG engine chain as fallback; without a key the chain is SearXNG only. Owns the `deepseek_search` MCP server | MCP tool (the only advertised search skill) |
