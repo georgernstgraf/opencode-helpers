@@ -17,10 +17,15 @@ prints the reason and exits non-zero):
   base   --sha SHA               record the pre-implementation commit
   verdict --phase P --file F     register a reviewer verdict (JSON) for loop
                                  phase P and print the loop decision
+  budget --phase P --rounds N    grant a fresh N-round budget for loop phase P
+                                 (owner-authorized extension; resets the
+                                 consumed-round count; default: MAX_ROUNDS)
+  phase  --set P                 correct the main phase (correction tool; the
+                                 normal flow never needs it)
 
-Loop phases are `plan_review` and `code_review`; both are capped at
-MAX_ROUNDS verdicts, and only an `approved` verdict leaves a loop. The main
-phase order is
+Loop phases are `plan_review` and `code_review`; each runs on its own budget
+(default MAX_ROUNDS verdicts, extendable via `budget`), and only an `approved`
+verdict leaves a loop. The main phase order is
 planning -> plan_review -> implementation -> code_review -> closing.
 """
 
@@ -122,6 +127,7 @@ def cmd_init(args):
         "issue": args.issue,
         "phase": "planning",
         "rounds": {"plan_review": 0, "code_review": 0},
+        "budget": {p: MAX_ROUNDS for p in LOOP_PHASES},
         "base": None,
         "comment": None,
     }
@@ -189,13 +195,36 @@ def parse_verdict(text):
     return verdict
 
 
+def cmd_budget(args):
+    """Grant a fresh owner-authorized round budget for a loop phase."""
+    state = load(args)
+    if args.phase not in LOOP_PHASES:
+        sys.exit(2)
+    budget = state.setdefault("budget", {p: MAX_ROUNDS for p in LOOP_PHASES})
+    budget[args.phase] = args.rounds
+    state["rounds"][args.phase] = 0
+    store(args, state)
+    print("BUDGET {} = {} rounds (counter reset)".format(args.phase, args.rounds))
+
+
+def cmd_phase(args):
+    """Correct the main phase (correction tool; the normal flow never needs it)."""
+    state = load(args)
+    if args.set not in PHASES:
+        sys.exit(2)
+    state["phase"] = args.set
+    store(args, state)
+    print("PHASE {}".format(args.set))
+
+
 def cmd_verdict(args):
     state = load(args)
     if args.phase not in LOOP_PHASES:
         sys.exit(2)
     if state["phase"] != args.phase:
         sys.exit(3)
-    if state["rounds"][args.phase] >= MAX_ROUNDS:
+    budget = state.get("budget", {}).get(args.phase, MAX_ROUNDS)
+    if state["rounds"][args.phase] >= budget:
         sys.exit("{} cap reached — escalate to the user".format(args.phase))
     with open(args.file, encoding="utf-8") as handle:
         text = handle.read()
@@ -210,10 +239,10 @@ def cmd_verdict(args):
     store(args, state)
     if verdict["verdict"] == "approved":
         print("APPROVED after round {} -> {}".format(rounds, state["phase"]))
-    elif rounds >= MAX_ROUNDS:
-        print("ESCALATE {} cap {} reached: {} blocking".format(args.phase, MAX_ROUNDS, len(verdict["blocking"])))
+    elif rounds >= budget:
+        print("ESCALATE {} cap {} reached: {} blocking".format(args.phase, budget, len(verdict["blocking"])))
     else:
-        print("CONTINUE {}/{}: {} blocking".format(rounds, MAX_ROUNDS, len(verdict["blocking"])))
+        print("CONTINUE {}/{}: {} blocking".format(rounds, budget, len(verdict["blocking"])))
 
 
 def main(argv=None):
@@ -249,6 +278,15 @@ def main(argv=None):
     verdict.add_argument("--phase", required=True, choices=LOOP_PHASES)
     verdict.add_argument("--file", required=True)
     verdict.set_defaults(func=cmd_verdict)
+
+    budget = sub.add_parser("budget")
+    budget.add_argument("--phase", required=True, choices=list(LOOP_PHASES))
+    budget.add_argument("--rounds", type=int, default=MAX_ROUNDS)
+    budget.set_defaults(func=cmd_budget)
+
+    phase = sub.add_parser("phase")
+    phase.add_argument("--set", dest="set", required=True, choices=PHASES)
+    phase.set_defaults(func=cmd_phase)
 
     args = parser.parse_args(argv)
     args.repo = getattr(args, "repo", None)

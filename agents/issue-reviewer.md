@@ -75,7 +75,9 @@ Form, danach nichts:
 ```
 
 Bei `objections` ist die Liste `blocking` nicht leer; bei `approved` ist sie
-leer. Jede `id` kommt nur einmal vor.
+leer. Jede `id` kommt nur einmal vor. Der Orchestrator speichert dieses JSON
+als Verdict-Datei und registriert es beim State-Skript — du schreibst nichts,
+auch nicht die Verdict-Datei.
 
 ## Grenzen
 

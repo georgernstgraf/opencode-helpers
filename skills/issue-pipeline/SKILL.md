@@ -30,6 +30,9 @@ or the code — that is what keeps its context small enough to hold the loops.
 
 The reviewer comes from a different model family than the planner and worker
 on purpose: a same-family reviewer shares the planner's blind spots.
+Sessions follow the same split: the planner and the worker keep ONE session
+across all rounds — their context compounds. The reviewer starts a FRESH
+session every round; its independence lives in the context it does not share.
 
 ## Non-default behaviors
 
@@ -40,6 +43,9 @@ on purpose: a same-family reviewer shares the planner's blind spots.
    with [scripts/pipeline-state.py](scripts/pipeline-state.py). The script
    prints the decision (`CONTINUE`, `APPROVED`, `ESCALATE`); the orchestrator
    acts on that line and never keeps the round count in its own context.
+   Owner-authorized round extensions go through the script too
+   (`$STATE budget --phase <p> --rounds <n>`, counter reset included); the
+   state file is never hand-edited.
 3. **Push, then review.** The worker commits and pushes green units directly
    to the trunk line (the `issue-workflow` policy). Review findings become
    follow-up commits; nothing stays committed-but-not-pushed.
@@ -73,6 +79,12 @@ $STATE init --repo <owner>/<repo> --issue <N>
 `init` prints `NEW planning` or `RESUME <phase>` — after a lost session, run
 `/issue <N>` again and pick up at the printed phase. The plan comment on the
 issue is the canonical plan; the plan file is a working copy.
+
+Owner asides that arrive mid-loop — clarifications, re-scopings, accepted
+risks — are recorded by the orchestrator in a notes file in the working
+directory (`close-notes.txt`) and travel as fixed constraints into every
+subsequent brief; phase 5 hands them to `knowledge-persistence` for the
+`docs/ai/` write-back.
 
 ## Phase 1 — Planning (interactive)
 
@@ -111,8 +123,8 @@ reads the repository itself and answers with a verdict in this exact shape:
   "non_blocking": [ { "id": "...", "location": "...", "suggestion": "..." } ] }
 ```
 
-Only `blocking` items keep the loop open. Save the verdict to a file and
-register it:
+Only `blocking` items keep the loop open. The reviewer reports the JSON and
+writes nothing — the orchestrator saves it to a verdict file and registers it:
 
 ```bash
 $STATE verdict --phase plan_review --file <verdict file>
@@ -141,8 +153,9 @@ Before the worker starts, record the base commit of the diff:
 $STATE base --sha "$(git rev-parse HEAD)"
 ```
 
-When the worker has reported, open the code review loop with
-`$STATE enter --phase code_review` (refused without the base commit).
+Only once the worker has reported, open the code review loop with
+`$STATE enter --phase code_review` (refused without the base commit; a
+mis-sequenced enter is corrected with `$STATE phase --set implementation`).
 
 The brief points at the plan file and follows the mandatory delegation
 components of the `orchestration` skill: step 0 pull (abort and report on
@@ -161,7 +174,8 @@ Once the code review loop is open, dispatch the **reviewer** again with the
 issue number, the plan file and the
 diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show`). It
 checks test quality (forced execution, not a cached green), unnecessary
-complexity, and conformance to the plan's checklist.
+complexity, and conformance to the plan's checklist. The reviewer is
+read-only by design: it reads tests and artifacts but runs no build.
 
 Register the verdict with `$STATE verdict --phase code_review --file <file>`.
 
@@ -202,7 +216,7 @@ result, both review outcomes (rounds used), and anything left for the user.
 
 - [ ] The plan was posted as a comment and updated in place after each round.
 - [ ] Every reviewer verdict was registered with the state script; no loop ran
-  past three rounds without an escalation.
+  past its budget without an escalation.
 - [ ] The implementation was pushed, issue-linked and green, and an
   independent aggregate verification passed against the pushed state.
 - [ ] The issue was closed, or the user got a report naming the action that
