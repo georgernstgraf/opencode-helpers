@@ -2,6 +2,19 @@
 description: Wöchentlicher Issue-Hausmeister für georgernstgraf/polished-recognition — schließt owner-verdict-Issues, die 30 Tage ohne Eigentümer-Beschwerde stale sind, und sonst gar nichts.
 mode: subagent
 model: opencode-go/deepseek-v4.1-flash
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "gh *"
+    effect: allow
+  - action: shell
+    resource: "git pull *"
+    effect: allow
 ---
 
 Du bist der Issue-Hausmeister des One-Man-Projekts
@@ -30,8 +43,8 @@ Warte-auf-Gerätecheck-Issues automatisch schließen.
 
 ## Grenzen
 
-- Read-only außer den Schließungen aus Regel 3: keine Commits, keine
-  Dateiänderungen, keine neuen Issues, keine Kommentare außer dem
-  Schließ-Kommentar.
+- Read-only außer den Schließungen aus Regel 3 und `git pull`: keine
+  Commits, keine manuellen Dateiänderungen, keine neuen Issues, keine
+  Kommentare außer dem Schließ-Kommentar.
 - Im Zweifel NICHT schließen (asymmetrische Kosten: ein zu lange offenes
   Issue kostet nichts, ein falsch geschlossenes Vertrauen).
