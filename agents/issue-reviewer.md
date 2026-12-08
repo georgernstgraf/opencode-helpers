@@ -10,22 +10,10 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
-    resource: "git status*"
+    resource: "git *"
     effect: allow
   - action: shell
-    resource: "git log*"
-    effect: allow
-  - action: shell
-    resource: "git show*"
-    effect: allow
-  - action: shell
-    resource: "git diff*"
-    effect: allow
-  - action: shell
-    resource: "git rev-parse*"
-    effect: allow
-  - action: shell
-    resource: "gh issue view*"
+    resource: "gh *"
     effect: allow
 ---
 
