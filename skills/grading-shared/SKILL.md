@@ -299,6 +299,49 @@ must base its evaluation exclusively on them:
 - The orchestrating agent delegates work to sub-agents but must never write
   evaluation scripts or batch-processing programs.
 
+## Deterministic Post-Grading Verification (knowledge-assessment, CRITICAL)
+
+After all submissions have been graded by AI and BEFORE any output aggregation
+(`EMAIL.json`, `noten.tsv`), a knowledge-assessment run MUST pass the
+deterministic verification gate:
+
+```bash
+~/.opencode/skills/grading-shared/verify-knowledge-points.py
+```
+
+Run inside the run folder (Angabe, `_solutions.md` and submissions in the CWD;
+exit code 0 = consistent, 1 = differences). `--quiet` for summary-only output,
+`--allow-missing-points` only for retroactive verification of runs that predate
+the points sidecars.
+
+The script checks mechanically — it does NOT grade, decide correctness, write
+files or correct scores:
+
+1. **Structure (fest genagelt):** the number of checkbox fields per question
+   must be identical across Angabe, solutions file (`Richtig:` lines) and every
+   student submission — **Angabe = Lösung = Abgabe, je Frage**. It also detects
+   missing questions and unusual marks (`[kann sein]`, `[Maybe]`, …), which
+   count 0 points and are reported.
+2. **Arithmetic:** every student's total is recomputed from the extracted
+   marks and compared with the student's `*_points.json` sidecar. Two scoring
+   models: `--scoring penalty` (default: +1 correctly handled / −1 wrongly
+   handled, per-question minimum 0, `[-]` = 0 — the +1/−1 exam model) and
+   `--scoring no-penalty` (+1 per correctly handled option, 0 otherwise — the
+   skill-default model). The model MUST match what the solutions file defines.
+
+Boundary rules (how this stays compatible with pure AI evaluation):
+
+- The statement truth values come exclusively from the solutions file,
+  applied mechanically; the AI has already judged the mark variants
+  (`[X]`, `[x ]`, `[]`, inline wrapped marks). The script only applies the
+  arithmetic the solutions file defines.
+- On any reported difference the AI grading must be re-examined against the
+  raw text; corrections happen in the grading artifacts (`*_grading.md`,
+  `*_points.json`, `*_email.json`), never in the script, and the gate is
+  re-run until it exits 0.
+- If a future exam defines different scoring rules, extend the script FIRST
+  (new `--scoring` model) instead of bypassing the gate.
+
 ## Database Access
 
 ### Databases
