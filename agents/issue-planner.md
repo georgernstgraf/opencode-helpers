@@ -11,7 +11,7 @@ permissions:
     effect: allow
   - action: shell
     resource: "*"
-    effect: deny
+    effect: allow
   - action: shell
     resource: "git *"
     effect: allow
