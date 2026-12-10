@@ -24,12 +24,19 @@ or the code — that is what keeps its context small enough to hold the loops.
 
 | Role | Agent file | Model |
 | --- | --- | --- |
-| Planner (flash) | `agents/issue-planner.md` | `opencode-go/deepseek-v4.1-flash` |
-| Reviewer (independent) | `agents/issue-reviewer.md` | `zai-coding-plan/glm-5.4#high` |
-| Worker (flash) | `agents/issue-worker.md` | `opencode-go/deepseek-v4.1-flash` |
+| Planner (flash) | `agents/issue-planner.md` | from the agent file's frontmatter |
+| Reviewer (independent) | `agents/issue-reviewer.md` | from the agent file's frontmatter |
+| Worker (flash) | `agents/issue-worker.md` | from the agent file's frontmatter |
+
+**The agent file's frontmatter is the single source of truth for the model.**
+The orchestrator dispatches WITHOUT a `model` parameter — the frontmatter
+decides. Changing a model means editing the agent file's frontmatter, nothing
+else; no skill text repeats the pin.
 
 The reviewer comes from a different model family than the planner and worker
-on purpose: a same-family reviewer shares the planner's blind spots.
+on purpose: a same-family reviewer shares the planner's blind spots. This
+family-independence rule is the hard constraint; which concrete models sit in
+the frontmatters is the owner's call.
 Sessions follow the same split: the planner and the worker keep ONE session
 across all rounds — their context compounds. The reviewer starts a FRESH
 session every round; its independence lives in the context it does not share.
@@ -99,9 +106,20 @@ plan file and reports: the files it read (one line each — the reviewer checks
 this list against the bootstrap order), a size classification, and **all**
 open questions in one batch, each with a proposed answer.
 
-- Ask the user the questions in one round (`question` tool); accepting the
-  proposed answers is one reply. The user may grill the plan (`grilling`
-  skill) — relay each answer round to the planner's session.
+- **Question sieve (before the first user interaction).** Dispatch the
+  **reviewer** once in its Frage-Sieb mode (see `agents/issue-reviewer.md`)
+  with the question list. It classifies every question — `owner-decision`
+  stays in the user round, `planner-decidable` is dropped with its answer and
+  evidence, duplicates are merged — and MAY ADD questions the planner failed
+  to ask, by the same evidence rule. "Needs-owner" is justified only by what
+  is NOT derivable from the repository (a preference, a product call, a risk
+  acceptance). The sieve consumes no round budget (it runs before
+  `$STATE enter --phase plan_review`). Dropped questions appear in the user
+  round as one transparency line each ("already settled — applying X
+  (source: …)"), overridable by typing a custom answer.
+- Ask the user the surviving questions in one round (`question` tool);
+  accepting the proposed answers is one reply. The user may grill the plan
+  (`grilling` skill) — relay each answer round to the planner's session.
 - **Bypass:** a classification of `trivial` (one file, one verification cycle)
   ends the pipeline. Do the change directly in the session under
   `issue-workflow`; delegation would cost more than the change.
@@ -144,8 +162,11 @@ To update the comment in place:
 `gh api --method PATCH repos/<owner>/<repo>/issues/comments/<id> -F body=@<plan file>`.
 
 If the reviewer fails to start or reports a provider error (quota, rate limit,
-authentication — not a poor review), dispatch it again with the `model`
-parameter set to `zai-coding-plan/glm-5.4#high` and say so in the report.
+authentication — not a poor review), re-dispatch it once WITHOUT a `model`
+override. If the same provider errors again, ask the user for a substitute
+model — the only hard constraint is the family rule (≠ planner/worker
+family) — dispatch the substitute without an override, and say the
+substitution in the report.
 
 ## Phase 3 — Implementation (autonomous)
 
