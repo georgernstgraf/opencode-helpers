@@ -92,13 +92,22 @@ class AgentPinTest(unittest.TestCase):
         self.assertNotEqual(family(models[REVIEWER]), family(models[PLANNER]))
         self.assertNotEqual(family(models[REVIEWER]), family(models[WORKER]))
 
-    def test_skill_table_names_the_pinned_models(self):
+    def test_skill_text_does_not_repeat_an_agent_pin(self):
+        """Inverted drift guard: since 72af3bd the frontmatter is the single
+        source of truth for the model — the skill text names NO pin, but must
+        still reference every agent file."""
         skill = SKILL.read_text(encoding="utf-8")
+        leaked = [
+            "{}: {}".format(name, field(frontmatter((AGENTS / (name + ".md"))
+                .read_text(encoding="utf-8")), "model"))
+            for name in (PLANNER, REVIEWER, WORKER)
+            if field(frontmatter((AGENTS / (name + ".md")).read_text(
+                encoding="utf-8")), "model") in skill
+        ]
+        self.assertEqual(leaked, [], "skill text repeats an agent pin")
         missing = [
             name for name in (PLANNER, REVIEWER, WORKER)
-            if field(frontmatter((AGENTS / (name + ".md")).read_text(
-                encoding="utf-8")), "model") not in skill
-            or "agents/{}.md".format(name) not in skill
+            if "agents/{}.md".format(name) not in skill
         ]
         self.assertEqual(missing, [], "skill table drifted from agents/")
 

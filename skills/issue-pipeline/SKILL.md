@@ -37,6 +37,14 @@ The reviewer comes from a different model family than the planner and worker
 on purpose: a same-family reviewer shares the planner's blind spots. This
 family-independence rule is the hard constraint; which concrete models sit in
 the frontmatters is the owner's call.
+
+**Visibility rule:** every dispatch and every progress report names the
+agent's role together with its model and provider, read from the agent file's
+frontmatter — e.g. `Issue Planner [<provider>/<model>]: Plan Issue #247`. The
+user must never have to guess which model is working; a substitute model
+(phase 2) is named the same way. The frontmatter stays the single source of
+truth — no skill text repeats the pin.
+
 Sessions follow the same split: the planner and the worker keep ONE session
 across all rounds — their context compounds. The reviewer starts a FRESH
 session every round; its independence lives in the context it does not share.
@@ -166,7 +174,7 @@ authentication — not a poor review), re-dispatch it once WITHOUT a `model`
 override. If the same provider errors again, ask the user for a substitute
 model — the only hard constraint is the family rule (≠ planner/worker
 family) — dispatch the substitute without an override, and say the
-substitution in the report.
+substitution in the report (visibility rule: name provider and model).
 
 ## Phase 3 — Implementation (autonomous)
 
@@ -225,6 +233,7 @@ not signalled anything against closing.
 
 The final message names the issue, the pushed commits, the verification
 result, both review outcomes (rounds used), and anything left for the user.
+It also names which role ran on which provider and model (visibility rule).
 
 ## Pointers
 
