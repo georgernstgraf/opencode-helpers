@@ -114,7 +114,8 @@ class AgentPinTest(unittest.TestCase):
     def test_flash_roles_run_on_the_flash_model(self):
         for name in (PLANNER, WORKER):
             head = frontmatter((AGENTS / (name + ".md")).read_text(encoding="utf-8"))
-            self.assertEqual(field(head, "model"), "opencode-go/deepseek-v4.1-flash", name)
+            self.assertEqual(field(head, "model"),
+                             "cortecs/deepseek-v4.1-flash-1017", name)
 
 
 class TmpDirTest(unittest.TestCase):
