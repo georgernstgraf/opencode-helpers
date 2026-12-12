@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Living structural map of the system.
 tags: [helpers, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-12T16:55:00Z }
 status: stable
 ---
 # Architecture
@@ -103,7 +103,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `knowledge-exam` | Generate German knowledge-check exams and solution files | `/knowledge-exam` |
 | `knowledge-persistence` | Persist session context into structured docs/ai/ knowledge files; **always ends with its own commit + push** of the knowledge files (issue-referenced; `svn ci` in SVN), never closes issues | `/knowledge-persist` or natural language triggers ("persist knowledge") |
 | `orchestration` | Scope-gated coordination for large work: decompose into sub-issues, delegate implementation to sub-agents, verify behind a hard test gate | Natural language ("large", multi-session work) |
-| `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close. The loop cap of three rounds and the phase order live in `scripts/pipeline-state.py`, not in the model's memory | `/issue <N>` or natural language ("issue pipeline") |
+| `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment, supersession sweep over open tickets), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close — phase 5 also closes the user-approved superseded tickets with referencing comments. The loop cap of three rounds and the phase order live in `scripts/pipeline-state.py`, not in the model's memory | `/issue <N>` or natural language ("issue pipeline") |
 | `projectgrade` | Grade student project repositories holistically based on Git commits, GitHub Issues, Pull Requests, and further measurable contributions | Direct skill invocation |
 | `repograde` | Grade student repositories (full or date-filtered) in single-repo or bulk mode with plan presentation; writes outputs (incl. `noten.tsv`) into `<subject>-T/<kohorte>/<datum>_<slug>/` and commits that run folder there | Direct skill invocation |
 | `deepseek-search` | Web search via the DeepSeek Search API with the SearXNG engine chain as fallback; without a key the chain is SearXNG only. Owns the `deepseek_search` MCP server | MCP tool (the only advertised search skill) |

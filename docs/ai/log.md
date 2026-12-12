@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-12
+* **Update**: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Supersession-Sweep #154, incl. owner feedback that the pipeline method has markedly improved code quality) and updated the `issue-pipeline` row in [ARCHITECTURE.md](ARCHITECTURE.md) (#154).
+
 ## 2026-12-07
 * **Update**: Added 1 entry to [DECISIONS.md](DECISIONS.md), 1 entry to [PITFALLS.md](PITFALLS.md) and 1 line to [CONVENTIONS.md](CONVENTIONS.md) (#145).
 * **Update**: Added the search-tool precedence entry to [STATE.md](STATE.md) (#145).
