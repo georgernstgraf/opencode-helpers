@@ -25,9 +25,12 @@
 #     template would destroy it,
 #   - every copied template has to pass `systemd-analyze --user verify`
 #     first; a failing template is reported and not installed,
-#   - no systemctl, no systemd-analyze, no user bus (XDG_RUNTIME_DIR unset,
-#     e.g. cron/daily pull) or a write error ends in a warning, never in a
-#     non-zero exit,
+#   - without a user bus (XDG_RUNTIME_DIR unset, e.g. cron/daily pull) the
+#     whole sync is skipped with one warning: `systemd-analyze --user verify`
+#     and `systemctl --user daemon-reload` both need the bus and would fail
+#     for every template otherwise,
+#   - no systemctl, no systemd-analyze or a write error ends in a warning,
+#     never in a non-zero exit,
 #   - OC_NO_UNIT_SYNC=1 turns the hook off silently (escape hatch after a
 #     broken template).
 #
@@ -62,6 +65,17 @@ if ! have systemctl; then
     say "WARN: systemctl not found in PATH - nothing synced"
     exit 0
 fi
+
+# Without a user bus every `systemd-analyze --user verify` fails ("Failed to
+# initialize manager: No such device or address") and `systemctl --user
+# daemon-reload` could not run either - exactly the situation of a
+# non-interactive pull (cron, daily-repo-pull). Skip the whole sync with one
+# warning instead of reporting a verify failure per template.
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-}" ]; then
+    say "WARN: no user bus (XDG_RUNTIME_DIR unset or missing) - unit sync skipped"
+    exit 0
+fi
+
 HAVE_ANALYZE=1
 have systemd-analyze || HAVE_ANALYZE=0
 
@@ -115,12 +129,8 @@ for name in "${failed[@]+"${failed[@]}"}"; do
 done
 
 if [ "${#changed[@]}" -gt 0 ]; then
-    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "${XDG_RUNTIME_DIR:-}" ]; then
-        if ! systemctl --user daemon-reload; then
-            say "WARN: systemctl --user daemon-reload failed"
-        fi
-    else
-        say "WARN: daemon-reload skipped (no user bus: XDG_RUNTIME_DIR unset)"
+    if ! systemctl --user daemon-reload; then
+        say "WARN: systemctl --user daemon-reload failed"
     fi
     say "$HOOK: updated ${changed[*]}"
     say "restart pending - no service was restarted"
