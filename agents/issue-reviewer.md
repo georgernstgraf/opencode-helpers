@@ -74,6 +74,11 @@ Lies das Issue (`gh issue view <N> --json title,body,comments`) und den Plan.
 - **Umsetzbarkeit:** Denkfehler, Reihenfolge-Abhängigkeiten, fehlende
   Verifikation, unnötige Komplexität.
 - **Checkliste:** Prüfe jeden Punkt: behandelt oder fehlt er.
+- **Supersession-Behauptungen:** Prüfe jedes Ticket, das der Plan als
+  `superseded-by-this` ausweist, gegen das Ticket selbst (`gh issue view` —
+  Titel, Body, Kommentare). Eine falsche Supersession-Behauptung ist
+  `blocking`; eine plausible, übersehene Supersession ist `non_blocking`.
+  `location` nennt dann `issue #X`.
 
 ## Frage-Sieb
 

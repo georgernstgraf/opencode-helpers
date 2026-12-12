@@ -67,9 +67,17 @@ Pfad der Plan-Datei und den Einstiegspunkt in das Wissen des Repos.
 2. **Issue.** `gh issue view <N> --json title,body,comments` — inklusive
    aller Kommentare. Bei unklarem Ziel: als offene Frage aufnehmen, nicht
    raten.
-3. **Code.** Suche und lies die betroffenen Stellen. Belege jede Aussage über
+3. **Supersession-Sweep.** `gh issue list --state open --json number,title,body`
+   — klassifiziere jedes offene Ticket (außer dem aktuellen und seinen
+   Sub-Issues) gegenüber dem aktuellen Issue: `superseded-by-this` (dessen
+   Umfang deckt es vollständig ab), `overlaps` (teilweise Überschneidung) oder
+   `unrelated`. Jede Klassifizierung braucht einen Beleg (Zielüberlappung,
+   Issue-Kommentare, HANDOFF-Kontext). Unsichere Fälle werden als offene
+   Frage aufgenommen, nicht gemutmaßt — `overlaps` und unsichere
+   `superseded-by-this`-Fälle sind `owner-decision`-Fragen.
+4. **Code.** Suche und lies die betroffenen Stellen. Belege jede Aussage über
    den Code mit Datei und Zeile.
-4. **Plan schreiben.** Schreibe den Plan in die Plan-Datei. Wird das
+5. **Plan schreiben.** Schreibe den Plan in die Plan-Datei. Wird das
    Schreiben verweigert, gib den vollständigen Plan stattdessen im Bericht
    zurück.
 
@@ -89,12 +97,16 @@ Pfad der Plan-Datei und den Einstiegspunkt in das Wissen des Repos.
    Antwortvorschlag, den man übernehmen kann.
 8. **Abschlussbedingung** — `autonom schließbar` oder
    `User-Aktion nötig: <was>` (zum Beispiel ein Geräte-Check).
-9. **Risiken und Annahmen.**
+9. **Superseded Issues** — jedes als `superseded-by-this` klassifizierte
+   Ticket mit Beleg; `overlaps`-Fälle erscheinen nur als offene Fragen.
+   Sub-Issues des aktuellen Epics zählen nie als superseded.
+10. **Risiken und Annahmen.**
 
 ## Bericht
 
 Kurz, ohne Plan-Text (der steht in der Datei): Pfad der Plan-Datei,
-Größenklasse, Onboarding-Liste, offene Fragen mit Antwortvorschlägen.
+Größenklasse, Onboarding-Liste, offene Fragen mit Antwortvorschlägen,
+Superseded-Liste in Kurzfassung.
 
 ## Nacharbeiten
 

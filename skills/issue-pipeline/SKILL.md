@@ -112,7 +112,12 @@ knowledge entry point (`docs/ai/index.md` or the order in its `AGENTS.md`).
 The planner reads the onboarding files, the issue and the code, writes the
 plan file and reports: the files it read (one line each — the reviewer checks
 this list against the bootstrap order), a size classification, and **all**
-open questions in one batch, each with a proposed answer.
+open questions in one batch, each with a proposed answer. The plan also
+carries the supersession sweep: every other open ticket classified against
+the current one (`superseded-by-this` / `overlaps` / `unrelated`; the
+planner agent owns the mechanics). Uncertain classifications surface as
+owner-decision questions in the same round — the user approves the ticket
+closures together with the plan.
 
 - **Question sieve (before the first user interaction).** Dispatch the
   **reviewer** once in its Frage-Sieb mode (see `agents/issue-reviewer.md`)
@@ -142,7 +147,9 @@ When the user approves the plan, post it as one comment
 ## Phase 2 — Plan review (autonomous loop)
 
 Dispatch the **reviewer** with the issue number and the plan file path. It
-reads the repository itself and answers with a verdict in this exact shape:
+reads the repository itself — verifying each superseded-ticket claim against
+the actual issue; a wrong claim is blocking — and answers with a verdict in
+this exact shape:
 
 ```json
 { "verdict": "approved" | "objections",
@@ -228,12 +235,18 @@ not signalled anything against closing.
   issue and name the number in the final message.
 - **User action needed** (the plan names what, e.g. a device check): do not
   close. Report what is done and what the user has to do.
+- **Superseded tickets:** for every ticket the approved plan names as
+  `superseded-by-this` — and only those — close it with a referencing
+  comment (`superseded by #<N>, implemented in <sha>`) once verification is
+  green. The list was user-approved in phase 1 and reviewer-verified in
+  phase 2; anything beyond it needs its own approval.
 
 ## Report
 
 The final message names the issue, the pushed commits, the verification
-result, both review outcomes (rounds used), and anything left for the user.
-It also names which role ran on which provider and model (visibility rule).
+result, both review outcomes (rounds used), the superseded tickets closed
+(if any), and anything left for the user. It also names which role ran on
+which provider and model (visibility rule).
 
 ## Pointers
 
@@ -253,3 +266,5 @@ It also names which role ran on which provider and model (visibility rule).
   independent aggregate verification passed against the pushed state.
 - [ ] The issue was closed, or the user got a report naming the action that
   only they can take.
+- [ ] Approved superseded tickets (if any) were closed with referencing
+  comments.
