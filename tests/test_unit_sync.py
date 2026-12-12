@@ -249,6 +249,16 @@ class UnitSyncTest(unittest.TestCase):
         self.assertIn("systemctl", result.stderr)
         self.assertEqual(self.read(self.dest_path("alpha.service")), ALPHA)
 
+    def test_failing_verify_does_not_install(self):
+        repo = self.make_repo({"alpha.service": ALPHA_NEW})
+        self.install("alpha.service", ALPHA)
+        result = self.run_hook(repo, ANALYZE_EXIT="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARN", result.stderr)
+        self.assertIn("alpha.service", result.stderr)
+        self.assertEqual(self.read(self.dest_path("alpha.service")), ALPHA)
+        self.assertEqual(self.reloads(), [])
+
     def test_opt_out_env_does_nothing(self):
         repo = self.make_repo({"alpha.service": ALPHA_NEW})
         self.install("alpha.service", ALPHA)
