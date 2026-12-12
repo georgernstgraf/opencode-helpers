@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# git post-rewrite hook - thin wrapper around hooks/sync-units.sh.
+#
+# Active when the clone sets `git config core.hooksPath hooks`. git feeds the
+# old->new commit mapping on stdin; the wrapper drains it (an unread stdin
+# breaks `git rebase`, which full-sync uses with on_diverged=rebase) and then
+# runs the same unit sync as post-merge. It never starts or restarts a
+# service. See hooks/sync-units.sh for the guards and the OC_NO_UNIT_SYNC
+# opt-out.
+
+set -u
+cat >/dev/null || true
+here="$(cd "$(dirname "$0")" && pwd)" || exit 0
+exec "$here/sync-units.sh" post-rewrite

@@ -9,6 +9,14 @@
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now opencode.service
 #
+# Pflege (seit 2026-12-12): Nach der Erstinstallation nicht mehr von Hand
+# kopieren. Einmalig im Clone `git config core.hooksPath hooks` setzen —
+# danach zieht der post-pull-Hook (hooks/post-merge, hooks/post-rewrite)
+# geänderte Vorlagen aus dotfiles/systemd/user/ in ~/.config/systemd/user/
+# nach und ruft `systemctl --user daemon-reload`. Der Hook startet und
+# restartet NICHTS: eine geänderte Unit wird erst beim nächsten Restart
+# wirksam (restart pending). Opt-out: OC_NO_UNIT_SYNC=1.
+#
 # ACHTUNG (2026-11-03): Kein In-TUI-„Upgrade" und kein manuelles
 # `opencode upgrade` ausführen, solange diese Unit den Server verwaltet — der
 # Client ersetzt einen version-mismatch-Daemon durch einen Session-Scope-Orphan
@@ -39,8 +47,17 @@
 # status` zeigt „inactive", während Clients einen eigenen Server im
 # Session-Scope starten (genau der Orphan-Zustand, den wir 2026-10-17/27 auf
 # elite und claw vorfanden). Deshalb startet die Unit den Daemon über die
-# dokumentierte Lifecycle-Schnittstelle (`opencode service start`) und merkt
-# sich den Zustand selbst; `ExecStop` fährt ihn über `service stop` herunter.
+# dokumentierte Lifecycle-Schnittstelle und merkt sich den Zustand selbst;
+# `ExecStop` fährt ihn über `service stop` herunter.
+#
+# `service restart` statt `service start` (2026-12-12, #153): Gegen einen
+# bereits laufenden Daemon ist `service start` ein No-op — service.json,
+# opencode.json und MCP-Env werden erst durch `service restart` neu gelesen.
+# Am 2026-12-12 auf think mit v2.5.1 verifiziert: ein Portwechsel in
+# service.json wird von `start` ignoriert, von `restart` übernommen; auf
+# einem gestoppten Service degradiert `restart` zu einem Start (Exit 0) —
+# der Boot-Pfad bleibt damit sicher. `ExecStartPre` und `ExecStop` sind
+# unverändert.
 
 [Unit]
 Description=OpenCode V2 Server (background service)
@@ -54,7 +71,7 @@ UMask=0077
 WorkingDirectory=%h
 ExecStartPre=-%h/.opencode/bin/opencode upgrade --method curl
 TimeoutStartSec=300
-ExecStart=%h/.opencode/bin/opencode service start
+ExecStart=%h/.opencode/bin/opencode service restart
 ExecStop=-%h/.opencode/bin/opencode service stop
 TimeoutStopSec=30
 

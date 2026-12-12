@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#
+# git post-merge hook - thin wrapper around hooks/sync-units.sh.
+#
+# Active when the clone sets `git config core.hooksPath hooks`. Runs after a
+# merge / `git pull`; it syncs the unit templates from
+# dotfiles/systemd/user/ into ~/.config/systemd/user/ and runs
+# `systemctl --user daemon-reload`. It never starts or restarts a service.
+# See hooks/sync-units.sh for the guards and the OC_NO_UNIT_SYNC opt-out.
+
+set -u
+here="$(cd "$(dirname "$0")" && pwd)" || exit 0
+exec "$here/sync-units.sh" post-merge "$@"
