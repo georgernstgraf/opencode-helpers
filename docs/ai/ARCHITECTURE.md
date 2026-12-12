@@ -146,10 +146,16 @@ Long reference material lives in sibling files next to a skill's `SKILL.md`, lin
 Every host runs OpenCode V2 as a **user** systemd unit (templates:
 `dotfiles/systemd/user/`, install notes next to them):
 
-- `opencode.service` → `opencode service start` with `Type=oneshot` +
+- `opencode.service` → `opencode service restart` with `Type=oneshot` +
   `RemainAfterExit=yes` (since OpenCode 2.2.0 `serve --service` forks and exits,
   so a `Type=simple` unit dies with its cgroup — PITFALLS, #116), `ExecStartPre`
-  auto-upgrade, `ExecStop` → `opencode service stop`, `UMask=0077`. The server binds **`127.0.0.1` only** and
+  auto-upgrade, `ExecStop` → `opencode service stop`, `UMask=0077`. `restart`
+  rather than `start` since #153 (2026-12-12): against a running daemon
+  `service start` is a no-op and the config (`service.json`, `opencode.json`,
+  MCP env) is re-read only by `restart`; on a stopped service `restart`
+  degrades to a start, so the boot path stays safe. The installed unit is kept
+  in step by the repo's post-pull hook (`hooks/post-merge`,
+  `core.hooksPath hooks`) — copy + `daemon-reload` only, never a restart. The server binds **`127.0.0.1` only** and
   is password-protected (HTTP Basic Auth, user `opencode`, password in
   `~/.config/opencode/service.json`; `opencode service get password`). Port:
   host-pinned via `opencode service set port` or the V2 default `49374`.

@@ -143,11 +143,28 @@ Do not "fix" the tests for this; export the identity variables for the run.
   Session-Scope (Orphan). `Type=forking` hilft nicht (getestet, gleiches
   Ergebnis).
 - **Richtige Unit:** `Type=oneshot` + `RemainAfterExit=yes`,
-  `ExecStart=%h/.opencode/bin/opencode service start`,
+  `ExecStart=%h/.opencode/bin/opencode service restart`,
   `ExecStop=-%h/.opencode/bin/opencode service stop`, `TimeoutStopSec=30`.
   Der Daemon läuft dann mit PPID = systemd --user, `status` zeigt
   `active (exited)`, und `systemctl --user restart` ist der reguläre
   Upgrade-Weg (`ExecStartPre` holt die Version; Journal: `From 2.1.4 → 2.2.0`).
+- **`service start` ist gegen einen laufenden Daemon ein No-op (2026-12-12,
+  #153).** `service.json`, `opencode.json` und MCP-Env werden nur von
+  `opencode service restart` neu gelesen; `start` lässt den laufenden Prozess
+  samt alter Config stehen (Sandbox-Beleg: Portwechsel in `service.json` wurde
+  von `start` ignoriert, von `restart` übernommen). Deshalb steht in der Unit
+  `ExecStart=… service restart` — auf einem gestoppten Service degradiert
+  `restart` zu einem Start (Exit 0), der Boot-Pfad bleibt sicher.
+- **Der post-pull-Hook synchronisiert nur Units, er restartet nie
+  (2026-12-12, #153).** `hooks/post-merge`/`hooks/post-rewrite` (aktiviert per
+  `git config core.hooksPath hooks`) kopieren geänderte Vorlagen aus
+  `dotfiles/systemd/user/` nach `~/.config/systemd/user/`, sichern eine
+  Generation unter `~/.local/state/opencode-helpers/unit-sync/` und rufen
+  einmal `daemon-reload`; die Notice sagt „restart pending". Ein Restart im
+  Hook würde die aufrufende Agent-Session töten (Zeile „`systemctl --user
+  restart opencode.service` ends the opencode session" oben) und einen
+  Hintergrund-Pull zur Gefahr machen. Ein `daemon-reload` allein aktiviert
+  die geänderte Unit **nicht** — sie gilt erst nach dem nächsten Restart.
 - **`opencode serve` (ohne `--service`)** lauscht zwar mit Port/Passwort aus
   `~/.config/opencode/service.json`, registriert sich aber **nicht** in
   `~/.local/state/opencode/service.json` → `opencode service status` sagt

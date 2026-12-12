@@ -35,9 +35,13 @@ In der jeweiligen `~/.bash_aliases` (interaktive Shells):
 Vorlagen für die userbezogenen Units, die auf jedem Host laufen:
 `opencode.service` (OpenCode-V2-Server, nur `127.0.0.1`, Passwort aus
 `~/.config/opencode/service.json`) und `oc-tg-bot.service` (OpenCode-
-Telegram-Bot, ein eigener Bot je Host). Kein Auto-Deploy: pro Host kopieren,
-Platzhalter (`<HOST>`, `<NODE_BIN_DIR>`) ersetzen, `sudo loginctl
-enable-linger "$USER"` setzen (sonst kein Start nach Reboot/ohne Login).
+Telegram-Bot, ein eigener Bot je Host). Die **Erstinstallation** bleibt
+manuell: pro Host kopieren, Platzhalter (`<HOST>`, `<NODE_BIN_DIR>`) ersetzen,
+`sudo loginctl enable-linger "$USER"` setzen (sonst kein Start nach Reboot/ohne
+Login). Danach hält der post-pull-Hook des Clones (`git config core.hooksPath
+hooks`) die **bereits installierten** Units aktuell — er kopiert geänderte
+Vorlagen, sichert eine Vorgängerversion und ruft `daemon-reload`, **startet
+oder restartet aber nie einen Dienst** („restart pending").
 Details und Installationsablauf: [`systemd/user/README.md`](systemd/user/README.md).
 Keine Secrets in den Units — Bot-Token und Server-Passwort liegen in der
 lokalen `~/.config/oc-tg-bot-<host>/.env` (Mode 600).

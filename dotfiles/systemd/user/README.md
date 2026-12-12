@@ -1,12 +1,23 @@
 # dotfiles/systemd/user/
 
 Kanonische **Vorlagen** für die userbezogenen systemd-Units, die auf jedem
-OpenCode-Host laufen. Kein Auto-Deploy — jede Unit wird bewusst pro Host
-kopiert und angepasst (Node-Pfade und Bot-Namen sind hostspezifisch).
+OpenCode-Host laufen.
+
+**Erstinstallation von Hand, danach automatisch:** Die erste Installation je
+Host bleibt manuell (Platzhalter ersetzen, `enable-linger`), weil Node-Pfade
+und Bot-Namen hostspezifisch sind. Bereits installierte Units hält seither der
+versionierte post-pull-Hook des Clones aktuell: `git config core.hooksPath
+hooks` einmalig setzen — danach kopiert `hooks/post-merge` (und
+`hooks/post-rewrite` nach Rebase/Amend) geänderte Vorlagen nach
+`~/.config/systemd/user/`, sichert die Vorgängerversion und ruft einmal
+`systemctl --user daemon-reload`. Vorlagen mit Platzhaltern (`<HOST>`,
+`<NODE_BIN_DIR>`) werden übersprungen, und **der Hook startet oder restartet
+nichts** — eine geänderte Unit wird erst beim nächsten Restart wirksam
+(„restart pending"). Notausstieg: `OC_NO_UNIT_SYNC=1`.
 
 | Vorlage | Zweck |
 |---------|-------|
-| `opencode.service` | OpenCode-V2-Background-Service (`opencode serve --service`), lauscht nur auf `127.0.0.1`; Passwortschutz über `~/.config/opencode/service.json` |
+| `opencode.service` | OpenCode-V2-Background-Service (`opencode serve --service`, gestartet via `opencode service restart`), lauscht nur auf `127.0.0.1`; Passwortschutz über `~/.config/opencode/service.json` |
 | `oc-tg-bot.service` | OpenCode-Telegram-Bot (`@grinev/opencode-telegram-bot` via `npx`), ein eigener Telegram-Bot je Host |
 
 ## Installation (Kurzfassung)
@@ -21,7 +32,14 @@ sudo loginctl enable-linger "$USER"
 # 4. Aktivieren
 systemctl --user daemon-reload
 systemctl --user enable --now opencode.service oc-tg-bot-<HOST>.service
+# 5. Künftige Vorlagen-Änderungen automatisch nachziehen (einmalig)
+git config core.hooksPath hooks
 ```
+
+- **Aktualisierung statt Neukopie**: ab Schritt 5 hält der post-pull-Hook die
+  bereits installierten Units aktuell (siehe oben). Er startet nichts; ein
+  `systemctl --user restart opencode.service` bleibt ein bewusster Schritt
+  (er beendet die aufrufende Agent-Session).
 
 - **`enable-linger` ist Pflicht**: ohne Lingering startet der User-Manager die
   Units weder nach einem Reboot noch, wenn kein Login offen ist.
