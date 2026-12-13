@@ -242,25 +242,26 @@ Use this mode to force finalization and issue closure (e.g., "issue finish",
 
 - Ensure a current issue exists; create one if somehow missing so the completed
   work still has a tracked issue reference.
+- **Verify all close criteria first, before anything is written:** the
+  implementation covers the issue goal, verification (tests/lint) is green,
+  the issue has no open sub-issues (check via
+  `gh api repos/{owner}/{repo}/issues/{NUMBER}/sub_issues --jq '.[].number'`),
+  and the user has not signalled anything against completion. If any criterion
+  fails, stop here: report the status, state what is missing, and keep the
+  issue open — no persistence run, no close.
 - Comment on the issue with a final implementation report.
-- Persist all newly acquired session knowledge by also using the
-  `knowledge-persistence` skill before finalizing the workflow.
-  Note: knowledge-persistence **commits and pushes its own knowledge commit**
-  (with the issue reference); it never closes issues. The issue closure below is
-  owned exclusively by this `finish` mode.
-- Review git status and remaining changes.
-- Create the final commit including the issue number for any **remaining**
-  non-knowledge changes. Never create an empty commit.
-- Push to the trunk line.
-- **Before closing the issue**, list its sub-issues via:
-  `gh api repos/{owner}/{repo}/issues/{NUMBER}/sub_issues --jq '.[].number'`
-  If any sub-issues remain open, the issue **must not** be closed. Report the
-  open sub-issues and keep the parent open.
+- Review git status and remaining changes. Create the final commit including
+  the issue number for any remaining non-knowledge changes and push to the
+  trunk line. Never create an empty commit.
+- **Persist once, pre-close — the last commit before the close.** Persist all
+  newly acquired session knowledge with the `knowledge-persistence` skill
+  after the final code commit. `STATE.md` records the issue as **"closing"**
+  (work complete; the issue closes with this commit); `HANDOFF.md` carries no
+  open task for it. The knowledge commit carries the issue reference, is
+  pushed, and is the last commit before the close. If nothing new is to
+  persist, there is no knowledge commit and the code commit remains the last
+  one — that is fine.
 - Close the issue with a short closing comment if helpful.
-- **Post-close knowledge follow-up:** because `STATE.md`/`HANDOFF.md` record the
-  *closed* state, run `knowledge-persistence` once more after closing — it ends
-  with its own commit + push, so the recorded closure reaches the trunk. This
-  second run is expected; the first (pre-close) run must not be skipped.
 
 ## Issue Completion (Dauerzustand)
 
@@ -279,10 +280,11 @@ Applies at any time, independent of the modes:
   report (persist session knowledge via `knowledge-persistence` when new
   knowledge exists).
 - Knowledge persistence is not finished until it is **committed and pushed**
-  (its own commit with the issue reference; SVN: `svn ci`). Because
-  `STATE.md`/`HANDOFF.md` describe the closed state, this usually means a
-  **follow-up knowledge commit after the close** — never leave the knowledge
-  files uncommitted/unpushed.
+  (its own commit with the issue reference; SVN: `svn ci`). It runs
+  **pre-close**, after the final code commit: the knowledge commit is the
+  **last commit before the issue is closed**, and `STATE.md` records the
+  issue as **"closing"** — never leave the knowledge files
+  uncommitted/unpushed.
 - The final message to the user **MUST** state that the issue was closed and
   name its number (e.g. "Issue #123 closed"). A silent closure is not enough.
 - If any criterion is not met, do **not** close: report the status, state what
@@ -402,6 +404,8 @@ At the end of the workflow, report:
       exclusion is named in the report.
 - [ ] In `commit`/`finish` mode, knowledge persistence ran and its own commit was
       pushed.
+- [ ] In `finish` mode, the knowledge commit (when knowledge existed) was the
+      last commit before the issue was closed.
 - [ ] A parent issue was closed only after its sub-issues were listed and all
       found closed.
 - [ ] The final report names the issue number, its state, the duplicate-check

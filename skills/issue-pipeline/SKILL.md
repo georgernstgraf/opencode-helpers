@@ -229,7 +229,9 @@ Register the verdict with `$STATE verdict --phase code_review --file <file>`.
 
 Apply the completion criteria of `issue-workflow`: the implementation covers
 the issue goal, verification is green, no sub-issue is open, and the user has
-not signalled anything against closing.
+not signalled anything against closing. Knowledge persistence (with the
+close-notes) runs **before** the close, as the issue's last commit — the
+pre-close pattern of `issue-workflow`.
 
 - The plan states one of two closing conditions. **Autonomous:** close the
   issue and name the number in the final message.

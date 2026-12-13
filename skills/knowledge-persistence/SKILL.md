@@ -419,9 +419,13 @@ the link.
   knowledge changes uncommitted or unpushed.
 - **SVN-Projekte** (z. B. `~/svn/georg`, Deployed-Trees): Analogon ist ein
   `svn ci` mit klarer deutscher Commit-Message.
-- The commit may land **after** an issue is closed (e.g. STATE.md/HANDOFF.md
-  record the closed state) — the knowledge commit is the follow-up that carries
-  those files to the trunk.
+- The commit normally lands as the **last commit before the issue is closed**
+  (pre-close pattern): when `issue-workflow` is finishing a completed issue,
+  persistence runs after the final code commit and before the close, and
+  STATE.md records the issue as **"closing"** (work complete; the issue
+  closes with this commit). A knowledge commit landing after a close
+  (checkpoint persistence, later drift fixes) remains acceptable but is not
+  the expected flow.
 - This skill still NEVER closes, reopens, or changes the state of an issue
   (see step 7 and Constraints).
 
