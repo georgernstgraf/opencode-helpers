@@ -28,9 +28,10 @@ persisted to a structured set of knowledge files in `docs/ai/`.
 | Agent | Purpose | Model |
 |-------|---------|-------|
 | `lehrplan-annotator` | Authors the Erläuterungs-Ebene (KM-Überblicke, Lernziel- und Lehrstoff-Erläuterungen as blockquote annotations) for HTL curriculum extracts per the `lehrplan` skill's quality criteria; law text stays untouched | `cortecs/glm-5.3#high` (non-flash — explanation authoring needs the strongest language model) |
-| `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `cortecs/glm-5.3-flash` |
-| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `cortecs/kimi-k3.1-pro` (another model family than the flash agents) |
-| `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `cortecs/glm-5.3-flash` |
+| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict issues that are stale for 30 days without an owner objection, and does nothing else; read-only outside its own memory | `opencode-go/deepseek-v4.1-flash` |
+| `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `cortecs/deepseek-v4.1-flash-1017` |
+| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `cortecs/glm-5.3-flash#high` (another model family than the flash agents) |
+| `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `cortecs/deepseek-v4.1-flash-1017` |
 
 ## Commands (`commands/`)
 

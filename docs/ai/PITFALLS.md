@@ -256,3 +256,23 @@ Do not "fix" the tests for this; export the identity variables for the run.
   Spalten des aktuellen Laufs (Namen + neue Spalten).
 - **`roster.tsv` gehört nicht in den Lauf-Ordner.** Zwischendatei unter
   `/tmp/opencode/` ablegen — sonst landet sie im `-T`-Commit.
+
+## Issue-Pipeline State im geteilten per-User-`tmpdir` (2026-12-13, #155)
+
+- **Fremde, fertige State-Files blockieren einen neuen Lauf.**
+  `skills/issue-pipeline/scripts/pipeline-state.py` geht von *einem* State-File
+  pro `<tmpdir>/issue-pipeline/` aus („one pipeline per user and host at a
+  time", Docstring von `state_path`) und bricht ab, wenn dort mehrere liegen:
+  `expected exactly one state file, found 2`. Das per-User-`tmpdir`
+  (`/tmp/opencode-<username>`) ist aber **über Sessions und Repositories
+  geteilt** — ein beendeter Lauf aus einem anderen Repo hinterlässt seinen
+  State (`polished-recognition` #284, Issue am 2026-12-12 geschlossen, State
+  blieb auf Phase `closing`), und die `comment`/`enter`-Kommandos des neuen
+  Laufs scheitern daran. **Vor** dem ersten `init`/`comment`/`enter` also
+  `ls <tmpdir>/issue-pipeline/` prüfen und fertige States nach
+  `issue-pipeline/archive/` verschieben (dort liegen die früheren Läufe
+  bereits); das Löschen ist nicht nötig und die Datei ist der einzige Beleg
+  des alten Laufs. Die Annahme „ein Lauf zur Zeit“ passt nicht zur geteilten
+  `tmpdir`-Realität — die Robustheit (`--repo/--issue` für alle Subkommandos
+  oder Auto-Archivierung abgeschlossener States) ist ein HANDOFF-Task, kein
+  Fix in einem Audit-Lauf.

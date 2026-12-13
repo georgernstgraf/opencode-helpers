@@ -8,9 +8,10 @@ status: stable
 ---
 # Project State
 
-Current status as of 2026-12-07.
+Current status as of 2026-12-13.
 
 ## Current Focus
+**Audit-Lauf `/issue autoclose` (#155, 2026-12-13):** Der Prototyp-Lauf hat die sechs offenen Tickets auditiert statt implementiert. #149, #146 und #142 sind mit Implementierungs-SHA-Kommentar als `completed` geschlossen; #147 (`not-implemented` — 14 Fundstellen in 5 Skills, plus die eine PITFALLS-Zeile per Scope-Kommentar), #140 und #138 (`partially-implemented` — dell/elite offline) bleiben offen. Learnings und der dabei gefundene Doku-Drift liegen im selben Doku-Commit: DECISIONS-Eintrag „`/issue autoclose`“, komplettierte Agententabelle (`issue-janitor`) mit den echten Modell-Pins, PITFALLS-Eintrag zu fremden State-Files im geteilten per-User-`tmpdir`. Folgearbeiten: die zwei Testlücken (Agent-Frontmatter-Duplikat-Check, Leer-Katalog-Validierung) und die Skript-Robustheit (`--repo/--issue` bzw. Auto-Archivierung) — beide als HANDOFF-Task, kein Code-Change in diesem Lauf.
 **Suchtool-Rangordnung in den globalen Anweisungen (#145, 2026-12-07):** `AGENTS.global.md` hat eine Sektion „Web Search“: Eine Websuche läuft durch das Haussuch-Tool, das erste vorhandene gewinnt — `deepseek_search` (Skill `deepseek-search`, Code Mode `tools.deepseek.search`), dann `searxng_search`; das eingebaute `websearch` dient nur einer Session ohne beide. Die Skill-Beschreibung nennt den Vorrang jetzt selbst. Anlass: Agenten griffen am verfügbaren `deepseek_search` vorbei zum eingebauten Tool. In drei frischen Sessions griff danach jede zum Haussuch-Tool. Guard: `tests/test_search_precedence.py`. Offen (Georgs Entscheidung): das eingebaute Tool per `"websearch": false` hart abschalten.
 **Repository Freshness in den globalen Anweisungen (#144, 2026-12-06):** `AGENTS.global.md` verlangt jetzt, dass eine Sitzung jedes Repo, das nicht dem Stand von GitHub entspricht, vor jeder Arbeit aktualisiert — `git fetch`, dann `git pull --ff-only`, aber nur ohne offene Änderungen und ohne ungepushte Commits. Mit lokalen Inhalten bleibt das Repo unverändert, und der Stand wird gemeldet. Umgesetzt in `73dab76`.
 

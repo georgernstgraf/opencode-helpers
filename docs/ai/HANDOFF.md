@@ -53,8 +53,15 @@ Open tasks:
        `grading-shared`, `knowledge-assessment` und `knowledge-persistence`
        nennen noch `/tmp/opencode/...`. Auf das per-User-Verzeichnis
        (`/tmp/opencode-<username>`, Regel in `AGENTS.global.md`) umstellen.
+9. [ ] `pipeline-state.py` gegen fremde State-Files im geteilten per-User-
+       `tmpdir` robust machen (Fund im Audit-Lauf #155, siehe PITFALLS):
+       `--repo/--issue` für **alle** Subkommandos akzeptieren, statt aus einem
+       einzelnen `*.json` im Ordner zu raten, oder abgeschlossene States
+       automatisch nach `issue-pipeline/archive/` verschieben. Heute bricht
+       `comment`/`enter` mit „expected exactly one state file, found 2" ab,
+       sobald ein beendeter Lauf eines anderen Repos seinen State hinterlässt.
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-13.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 
