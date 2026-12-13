@@ -3,7 +3,7 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:44:43Z-12-06T12:41:30Z-12-06T12:40:59Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-13T06:14:26Z }
 status: stable
 ---
 # Project State
@@ -11,6 +11,8 @@ status: stable
 Current status as of 2026-12-13.
 
 ## Current Focus
+**Pre-close-Wissensmuster in `issue-workflow` (#157, 2026-12-13):** Der Post-Close-Pattern ist ersetzt: Knowledge-Persistence läuft **einmal, vor dem Close** — nach dem letzten Code-Commit, ihr eigener Commit ist der **letzte Commit vor dem Issue-Close**. `STATE.md` zeichnet das Issue als **"closing"** (Arbeit fertig, der Issue schließt mit diesem Commit); die Sub-Issues-Prüfung wandert vor den Persistence-Lauf, sodass keine Doku geschrieben wird, wenn der Close blockiert ist. Bewusst **kein** Close-Failure-Fix-up: die allgemeine Regel („nicht schließen, wenn der Schritt fehlschlägt“) genügt, „closing“ bleibt auch bei offenem Issue wahr. Checkpoint-Modus unverändert, knowledge-persistence schließt weiterhin nie selbst. Geändert: `finish`-Modus + Issue Completion + Done-when in `skills/issue-workflow/SKILL.md`, Schritt-8-Notiz in `skills/knowledge-persistence/SKILL.md`, Phase 5 in `skills/issue-pipeline/SKILL.md`, CONVENTIONS.md + ARCHITECTURE.md. Implementation: `d9cda64`. 180 Tests grün, `okf-check` grün, kein „post-close“-Restfund.
+
 **Audit-Lauf `/issue autoclose` (#155, 2026-12-13):** Der Prototyp-Lauf hat die sechs offenen Tickets auditiert statt implementiert. #149, #146 und #142 sind mit Implementierungs-SHA-Kommentar als `completed` geschlossen; #147 (`not-implemented` — 14 Fundstellen in 5 Skills, plus die eine PITFALLS-Zeile per Scope-Kommentar), #140 und #138 (`partially-implemented` — dell/elite offline) bleiben offen. Learnings und der dabei gefundene Doku-Drift liegen im selben Doku-Commit: DECISIONS-Eintrag „`/issue autoclose`“, komplettierte Agententabelle (`issue-janitor`) mit den echten Modell-Pins, PITFALLS-Eintrag zu fremden State-Files im geteilten per-User-`tmpdir`. Folgearbeiten: die zwei Testlücken (Agent-Frontmatter-Duplikat-Check, Leer-Katalog-Validierung) und die Skript-Robustheit (`--repo/--issue` bzw. Auto-Archivierung) — beide als HANDOFF-Task, kein Code-Change in diesem Lauf.
 **Suchtool-Rangordnung in den globalen Anweisungen (#145, 2026-12-07):** `AGENTS.global.md` hat eine Sektion „Web Search“: Eine Websuche läuft durch das Haussuch-Tool, das erste vorhandene gewinnt — `deepseek_search` (Skill `deepseek-search`, Code Mode `tools.deepseek.search`), dann `searxng_search`; das eingebaute `websearch` dient nur einer Session ohne beide. Die Skill-Beschreibung nennt den Vorrang jetzt selbst. Anlass: Agenten griffen am verfügbaren `deepseek_search` vorbei zum eingebauten Tool. In drei frischen Sessions griff danach jede zum Haussuch-Tool. Guard: `tests/test_search_precedence.py`. Offen (Georgs Entscheidung): das eingebaute Tool per `"websearch": false` hart abschalten.
 **Repository Freshness in den globalen Anweisungen (#144, 2026-12-06):** `AGENTS.global.md` verlangt jetzt, dass eine Sitzung jedes Repo, das nicht dem Stand von GitHub entspricht, vor jeder Arbeit aktualisiert — `git fetch`, dann `git pull --ff-only`, aber nur ohne offene Änderungen und ohne ungepushte Commits. Mit lokalen Inhalten bleibt das Repo unverändert, und der Stand wird gemeldet. Umgesetzt in `73dab76`.
