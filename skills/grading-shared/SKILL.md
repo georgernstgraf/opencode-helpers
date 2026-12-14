@@ -371,6 +371,57 @@ Table: `users`
 5. If `vacuum.db` is missing at start, stop immediately with error.
 6. Track all students with missing email addresses.
 
+## LDAP Address Fallback (uploadthing)
+
+Before stopping due to missing email addresses (see Missing Email Address
+Handling below), every missing address MUST be looked up in the school LDAP
+via the local uploadthing service (verified 2026-12-14, GRG-PMM-T #11):
+Kita `kit210296`, Raskovic `ras210303`, Zatl `zat220315` resolved and
+identical to the addresses of the November run `2026-11-01__repos`.
+
+1. **Query the service** (local on the teaching host):
+
+   ```bash
+   curl -s --max-time 5 'http://localhost:8001/ldap?q=<fragment>'
+   ```
+
+   `<fragment>` is a part of the surname or the full name; several queries
+   with different fragments are fine.
+
+2. **If the service is unreachable**, start it from its project directory
+   and retry once: `~/repos/georgernstgraf/uploadthing`, command
+   `deno task start` (foreground terminal process; there is no systemd unit
+   for it). If it still does not come up, continue with the Missing Email
+   Address Handling stop protocol.
+
+3. **Parse the response.** The response is HTML; each match is a button of
+   the shape:
+
+   ```html
+   <button ... hx-vals='{"email": "tab220308@spengergasse.at"}' ...>
+     <span class="fw-semibold">Celina Salome Tabor · 5AHWIT</span>
+   </button>
+   ```
+
+   Extract the address from the `hx-vals` attribute and name plus class from
+   the span. The LDAP name direction is `Firstname Lastname`; the `-T` repo
+   and the roster use `Lastname Firstname` — flip accordingly (same pitfall
+   as the Net.FX export names).
+
+4. **Verify the class.** The span ends with ` · <KLASSE>`; accept a hit only
+   when its class matches the cohort (uppercase comparison). Ambiguous hits
+   go to the user, never to a guess.
+
+5. **Resolved addresses are used directly** for the `mailto` field. The
+   databases (`vacuum.db`, UploadThing) are never modified by grading runs;
+   a missing address there stays missing, and the payload is produced anyway.
+
+6. **Second source:** earlier run folders of the same cohort in the `-T`
+   repo (`<kohorte>/<YYYY-MM-DD>__*/EMAIL.json` or per-student
+   `*_email.json`) are a valid address source too. When both sources exist,
+   the addresses must be identical; a conflict is reported, never silently
+   resolved.
+
 ## Missing Email Address Handling (CRITICAL)
 
 When generating `EMAIL.json`, if any student's email address cannot be found in
@@ -381,7 +432,10 @@ the database, the workflow MUST stop before generating the file.
 1. **Collect all lookups**: Perform database lookup for all students first.
 2. **Check for missing emails**: After all lookups, identify students without
    valid email addresses.
-3. **If any are missing**:
+3. **LDAP fallback first**: For every missing address, run the LDAP Address
+   Fallback (section above). Only addresses that remain unresolved after it
+   count as missing.
+4. **If any are missing**:
    - STOP immediately.
    - Do NOT generate `EMAIL.json`.
    - Present ALL unresolved names to the user in a clear list:
@@ -396,7 +450,7 @@ the database, the workflow MUST stop before generating the file.
    - Wait for user to update the database.
    - User should confirm when database is updated.
    - Retry the entire grading process.
-4. **Only proceed**: Generate `EMAIL.json` when ALL students have valid email
+5. **Only proceed**: Generate `EMAIL.json` when ALL students have valid email
    addresses.
 
 ### Rationale
