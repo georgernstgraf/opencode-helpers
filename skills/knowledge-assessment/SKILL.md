@@ -415,6 +415,60 @@ Nach `EMAIL.json` wird die Noten-Tabelle für den Lauf erzeugt
 - Use pure AI evaluation; never write scripts to automate the grading of
   student submissions.
 
+## Nacharbeit ins öffentliche Repo (automatisch, nach dem Test)
+
+Am Ende jedes Laufs — nach dem Commit und Push im privaten `<subject>-T`-Repo —
+überträgt der Skill die Prüfungsunterlagen automatisch ins öffentliche
+Unterrichts-Repo (`GRG-<FACH>`, z. B. `GRG-PMM`). Die Lehrperson hat das am
+2026-12-14 festgelegt (opencode-helpers#162): keine Rückfrage, Gate ist allein
+das Testdatum („der Test ist vorbei"). **Vor dem Test darf nie etwas im
+öffentlichen Repo landen** — die Klasse hat es geklont.
+
+### Gate
+
+- Testdatum = Datum im Quellordnernamen (`<YYYY-MM-DD>…`). Liegt es in der
+  Zukunft oder ist heute: **nichts** kopieren; stattdessen einen
+  HANDOFF-Eintrag im `<subject>-T`-Repo setzen („Nacharbeit nachholen, sobald
+  der Test stattgefunden hat").
+- Öffentliches Repo nicht frisch (lokale Änderungen, divergierter Trunk):
+  **STOPP** mit deutscher Meldung — kein Pull, kein Stash, kein Reset.
+
+### Kopiermatrix
+
+| Testart | Quelle (`<subject>-T/<kohorte>/`) | Ziel (`GRG-<FACH>/<kohorte>/`) | Kopiert |
+|---|---|---|---|
+| WÜ | `<YYYY-MM-DD>/` | `<YYYY-MM-DD>_knowledge/` | Prüfungsdatei `knowledge_*.md`, `_solutions.md`, `CLASS.md` |
+| Praxistest | `<YYYY-MM-DD>__test/` | `<YYYY-MM-DD>__test/` | kompletter Ordner inkl. Lösungen (`angabe/`, `vorbereitung/`, Daten, `*_solutions.md`, `*_loesung.*`), **außer** `_build_*`-Skripten; dazu `CLASS.md` aus dem zugehörigen Lauf-Ordner `<YYYY-MM-DD>_<slug>/` |
+
+**Nie kopiert:** `*_grading.md`, `*_email.json`, `*_points.json`, `EMAIL.json`,
+`GRADINGS.md`, `noten.tsv`, Abgabeordner (Net.FX-Exporte, Schüler-Repositories)
+und `_build_*`-Skripte. Dateinamen bleiben exakt wie im `-T`-Repo (auch bei
+Quirks wie `knowledge_5hwit_…` im 5ahwit-Ordner).
+
+### Ablauf im öffentlichen Repo
+
+1. **Frische-Check:** `git fetch` + `git status --short`; nur bei sauberem,
+   aktuellem Trunk weitermachen.
+2. **Kopieren** gemäß Matrix (Zielordner bei Bedarf neu anlegen; bestehende
+   Zieldateien werden überschrieben — die Nacharbeit ist idempotent).
+3. **Klassen-README verlinken:** im `<kohorte>/README.md` den Abschnitt
+   „Tests" bzw. den datierten Abschnitt um einen relativen Markdown-Link auf
+   den Tagesordner ergänzen (`[<YYYY-MM-DD>__test/](./<YYYY-MM-DD>__test/)`).
+4. **Link-Check:** `Unterlagen/check-links.sh --all` im öffentlichen Repo —
+   das Default-Set (`index.html` + `unterricht/`) deckt Kohortenordner nicht
+   ab. Exit 1 → tote Links fixen, erst dann weiter.
+5. **Commit + Push:** deutsche Commit-Message im Stil des öffentlichen Repos
+   (`git log` prüfen); pushen.
+6. **Zurück im `-T`-Repo:** erledigte Nacharbeit-Aufgabe aus
+   `docs/ai/HANDOFF.md` entfernen; `STATE.md`/`log.md` kurz nachziehen;
+   verknüpfte Issues (im `-T`-Repo und im öffentlichen Repo) kommentieren und
+   schließen.
+
+### Report
+
+Der Lauf listet im Abschluss **jede** kopierte Datei mit Ziel — die
+Nachvollziehbarkeit ersetzt den entfallenen Bestätigungsdialog.
+
 ## Output Expectations
 
 - `GRADINGS.md` with class-wide grading overview (mandatory).
@@ -446,3 +500,7 @@ Nach `EMAIL.json` wird die Noten-Tabelle für den Lauf erzeugt
   was shown; `roster.tsv` left in `/tmp/opencode/`.
 - [ ] Grading outputs committed and pushed in the private `<subject>-T` repo
   only; student submission files untouched.
+- [ ] Nacharbeit ausgeführt oder korrekt aufgeschoben: Testdatum vergangen →
+  Unterlagen gemäß Kopiermatrix ins öffentliche Repo übertragen, README
+  verlinkt, `check-links.sh --all` grün, Commit + Push; Testdatum in der
+  Zukunft → HANDOFF-Eintrag im `-T`-Repo, nichts öffentlich.
