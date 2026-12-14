@@ -453,7 +453,7 @@ Quirks wie `knowledge_5hwit_…` im 5ahwit-Ordner).
    Zieldateien werden überschrieben — die Nacharbeit ist idempotent).
 3. **Klassen-README verlinken:** im `<kohorte>/README.md` den Abschnitt
    „Tests" bzw. den datierten Abschnitt um einen relativen Markdown-Link auf
-   den Tagesordner ergänzen (`[<YYYY-MM-DD>__test/](./<YYYY-MM-DD>__test/)`).
+   den Tagesordner ergänzen (`[<YYYY-MM-DD>__test/](<YYYY-MM-DD>__test/)`).
 4. **Link-Check:** `Unterlagen/check-links.sh --all` im öffentlichen Repo —
    das Default-Set (`index.html` + `unterricht/`) deckt Kohortenordner nicht
    ab. Exit 1 → tote Links fixen, erst dann weiter.
