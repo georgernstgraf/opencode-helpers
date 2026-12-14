@@ -46,8 +46,15 @@ user must never have to guess which model is working; a substitute model
 truth — no skill text repeats the pin.
 
 Sessions follow the same split: the planner and the worker keep ONE session
-across all rounds — their context compounds. The reviewer starts a FRESH
-session every round; its independence lives in the context it does not share.
+across all rounds — their context compounds. The reviewer runs TWO sessions
+per pipeline: **session A** starts at the Frage-Sieb (phase 1) and continues
+through the whole plan-review loop; **session B** starts FRESH at the
+code-review loop and continues across its rounds. Its independence lives in
+the context it does not share: neither reviewer session ever sees the
+planner's or worker's context, and session B never inherits session A's
+plan-review deliberations. Within a loop the reviewer remembers only its own
+objections — a delta brief re-verifies them against the current repository
+state (see `agents/issue-reviewer.md`, "Folgerunden").
 
 ## Non-default behaviors
 
@@ -129,7 +136,10 @@ closures together with the plan.
   acceptance). The sieve consumes no round budget (it runs before
   `$STATE enter --phase plan_review`). Dropped questions appear in the user
   round as one transparency line each ("already settled — applying X
-  (source: …)"), overridable by typing a custom answer.
+  (source: …)"), overridable by typing a custom answer. Keep this reviewer
+  session: it is session A and continues into the plan-review loop (phase 2),
+  whose first round then skips its cold read — the issue and onboarding files
+  are already in context, along with the sieve's evidence trail.
 - Ask the user the surviving questions in one round (`question` tool);
   accepting the proposed answers is one reply. The user may grill the plan
   (`grilling` skill) — relay each answer round to the planner's session.
@@ -146,8 +156,12 @@ When the user approves the plan, post it as one comment
 
 ## Phase 2 — Plan review (autonomous loop)
 
-Dispatch the **reviewer** with the issue number and the plan file path. It
-reads the repository itself — verifying each superseded-ticket claim against
+Continue **session A** (the Frage-Sieb session) with the plan-review brief:
+the issue number and the plan file path. If session A is gone — the
+orchestrator session was lost and resumed — dispatch a fresh reviewer
+session with the full brief and point it at the prior verdict files in the
+working directory. The reviewer reads the repository itself — verifying each
+superseded-ticket claim against
 the actual issue; a wrong claim is blocking — and answers with a verdict in
 this exact shape:
 
@@ -167,7 +181,9 @@ $STATE verdict --phase plan_review --file <verdict file>
 
 - `CONTINUE n/<budget>` — send every blocking item to the planner's **existing**
   session (its session ID), have it revise the plan file and answer each item,
-  then update the plan comment in place and dispatch the reviewer again.
+  then update the plan comment in place and continue **session A** with a
+  delta brief: the blocking items and the planner's per-item answers (see
+  "Folgerunden" in the reviewer agent file).
 - `APPROVED` — append the non-blocking suggestions to the plan as an optional
   section, update the plan comment, go to phase 3.
 - `ESCALATE` — stop the loop. Report the open blocking items to the user and
@@ -181,7 +197,10 @@ authentication — not a poor review), re-dispatch it once WITHOUT a `model`
 override. If the same provider errors again, ask the user for a substitute
 model — the only hard constraint is the family rule (≠ planner/worker
 family) — dispatch the substitute without an override, and say the
-substitution in the report (visibility rule: name provider and model).
+substitution in the report (visibility rule: name provider and model). If the
+session itself is dead (start failure, lost session), fall back to a fresh
+session with the full brief; the verdict files in the working directory keep
+the loop's history.
 
 ## Phase 3 — Implementation (autonomous)
 
@@ -208,8 +227,9 @@ missing dependency) comes back as the report and goes to the user.
 
 ## Phase 4 — Code review (autonomous loop)
 
-Once the code review loop is open, dispatch the **reviewer** again with the
-issue number, the plan file and the
+Once the code review loop is open, dispatch the **reviewer** as a FRESH
+session (session B — it must not inherit session A's plan-review
+deliberations) with the issue number, the plan file and the
 diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show`). It
 checks test quality (forced execution, not a cached green), unnecessary
 complexity, and conformance to the plan's checklist. The reviewer is
@@ -218,7 +238,9 @@ read-only by design: it reads tests and artifacts but runs no build.
 Register the verdict with `$STATE verdict --phase code_review --file <file>`.
 
 - `CONTINUE n/<budget>` — send the blocking items to the worker's **existing**
-  session; it fixes them in green follow-up commits and reports.
+  session; it fixes them in green follow-up commits and reports. Then
+  continue **session B** with a delta brief: the blocking items and the
+  worker's fix report with the commit SHAs.
 - `APPROVED` — run the post-flight sweep of the `orchestration` skill: in the
   touched repository `git status -sb` and `git log origin/main..HEAD`, kill
   stray processes, and run one forced, filtered aggregate verification against

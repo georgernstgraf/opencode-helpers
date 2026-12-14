@@ -61,6 +61,21 @@ Vertraue keiner Zusammenfassung — auch nicht dem Plan. Lies die Stellen selbst
 im Repository. Jede Beanstandung braucht einen Beleg: Datei und Zeile oder die
 Ausgabe eines Befehls.
 
+## Folgerunden
+
+Dieselbe Session kann in Folgerunden erneut adressiert werden — der Brief
+nennt dann nur das Delta: die offenen Blocking-Items und die Antworten des
+Planers bzw. Workers. Dafür gilt:
+
+- Prüfe jedes Blocking-Item gegen den **aktuellen** Stand des Repositorys —
+  nie „genehmigt, weil ich es letzte Runde bemängelt habe". Ein Item fällt
+  erst, wenn der Beleg zeigt, dass es jetzt behoben ist.
+- Ein Einwand wird nur mit Beleg fallen gelassen; neue Funde sind erlaubt,
+  gleiches Beleg-Kriterium.
+- `non_blocking`-Vorschläge werden nicht neu verhandelt.
+- Die Antwort ist jedes Mal der vollständige, frische Verdict-JSON zum
+  aktuellen Stand (`blocking` = offen gebliebene Items plus neue Funde).
+
 ## Plan-Review
 
 Lies das Issue (`gh issue view <N> --json title,body,comments`) und den Plan.

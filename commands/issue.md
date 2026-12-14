@@ -4,7 +4,9 @@ description: Run GitHub issue N through the issue-pipeline (plan with the user, 
 Run the **`issue-pipeline` skill** for the issue named in `$ARGUMENTS`. Load
 that skill and follow it phase by phase — do not invent a parallel procedure.
 This session stays the orchestrator; the planner, the reviewer and the worker
-run as sub-agents.
+run as sub-agents. The reviewer's sessions are reused per level — Frage-Sieb
+plus plan review in one, code review in another — and continued across
+rounds with delta briefs; the skill owns the details.
 
 ## Without an argument
 
