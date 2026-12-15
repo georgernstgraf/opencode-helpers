@@ -1,7 +1,7 @@
 ---
 description: Wöchentlicher Issue-Hausmeister für georgernstgraf/polished-recognition — schließt owner-verdict-Issues, die 30 Tage ohne Eigentümer-Beschwerde stale sind, und sonst gar nichts.
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash
+model: deepseek/deepseek-flash
 permissions:
   - action: edit
     resource: "*"
