@@ -1,5 +1,11 @@
 # Persistence Log
 
+## 2026-12-15
+* **Update**: #158 docs run (`b847706`): HANDOFF Task 9 done, DECISIONS entry, STATE/ARCHITECTURE updates — frontmatter `generated.at` nachgezogen (vorher nicht gebumpt).
+* **Update**: [PITFALLS.md](PITFALLS.md) — Issue-Pipeline-`tmpdir`-Abschnitt nach [HISTORY.md](HISTORY.md) verschoben (Bug in #158 behoben, `7b3b919`); Einzeiler-Zeiger bleibt; fehlerhafte `generated.at`-Zeichenkette repariert.
+* **Update**: [STATE.md](STATE.md) — #158-Eintrag auf **closing** gesetzt (Pre-Close-Muster #157), Doku-Commit `b847706` und Review-/Meta-Befund ergänzt.
+* **Meta-Befund**: Die Pipeline für #158 selbst traf den Bug live (fremder State `polished-recognition-290` im geteilten Tmpdir) und lief auf einem Workaround-Verzeichnis; dokumentiert im Issue-Verlauf.
+
 ## 2026-12-12
 * **Update**: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Supersession-Sweep #154, incl. owner feedback that the pipeline method has markedly improved code quality) and updated the `issue-pipeline` row in [ARCHITECTURE.md](ARCHITECTURE.md) (#154).
 

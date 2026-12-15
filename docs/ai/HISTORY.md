@@ -3,13 +3,39 @@ type: History Archive
 title: History
 description: Chronological archive of superseded decisions and pruned entries.
 tags: [helpers, history]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-15T20:58:09Z }
 status: stable
 ---
 # History
 
 Chronological archive of superseded decisions and pruned entries.
 Entries here are no longer active truth. Never delete from this file.
+
+## 2026-12-15 (SUPERSEDED 2026-12-15, origin: PITFALLS.md, reason: behoben in #158 — Selektor + `archive` umgesetzt, `7b3b919`): Issue-Pipeline State im geteilten per-User-`tmpdir`
+
+- **Fremde, fertige State-Files blockierten einen neuen Lauf.**
+  Das per-User-`tmpdir` (`/tmp/opencode-<username>`) ist **über Sessions und
+  Repositories geteilt**; ein beendeter Lauf aus einem anderen Repo hinterließ
+  seinen State (`polished-recognition` #284, Phase `closing`), und
+  `comment`/`enter` scheiterten mit `expected exactly one state file, found 2`.
+- **Seit #158:** Alle State-Subkommandos (`show`, `comment`, `enter`, `base`,
+  `verdict`, `budget`, `phase`) referenzieren ihren State explizit über
+  `--repo OWNER/REPO --issue N` — andere Dateien im Ordner sind damit
+  unschädlich. Ohne Selektor gilt nur noch der Einzeldatei-Fallback; bei 0
+  oder ≥2 Dateien nennt der Fehler den Selektor (`--repo`/`--issue` sind nur
+  gemeinsam gültig). Ein beendeter Lauf (`phase == closing`) wird mit
+  `archive --repo … --issue …` atomar nach `<tmpdir>/issue-pipeline/archive/`
+  verschoben; `archive` lehnt aktive Phasen ab. Der Skill ruft `archive` in
+  Phase 5 nach dem Close (im Zweig „User action needed“ bleibt der State
+  bewusst in `closing` liegen).
+- **Historische Notiz:** Der frühere Workaround war manuelles
+  `mv <tmpdir>/issue-pipeline/<state>.json <tmpdir>/issue-pipeline/archive/`
+  vor dem ersten `init`/`comment`/`enter`; Löschen ist unnötig (die Datei ist
+  der einzige Beleg des alten Laufs). Bei fremden Resten und einem Aufruf ohne
+  Selektor hilft der Selektor, nicht das Verschieben.
+
+- **Origin**: docs/ai/PITFALLS.md; Grund: Bug in #158 behoben und gepusht
+  (`7b3b919`), das Verhalten ist jetzt DECISIONS/ARCHITECTURE-Stoff.
 
 ## 2026-09-06 (SUPERSEDED 2026-04-01, origin: DECISIONS.md, reason: unified homework decision): Add homework-improve as a standalone education skill
 - **Choice**: Implement `/homework-improve` as a thin command wrapper around a dedicated `homework-improve` skill that writes `Hausübungen.md`

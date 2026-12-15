@@ -3,7 +3,7 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-13T06:14:26Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-15T20:58:09Z }
 status: stable
 ---
 # Project State
@@ -11,7 +11,7 @@ status: stable
 Current status as of 2026-12-15.
 
 ## Current Focus
-**Issue-Pipeline-State explizit adressierbar + `archive` (#158, 2026-12-15):** `pipeline-state.py` verlangt/akzeptiert an allen State-Subkommandos `--repo OWNER/REPO --issue N` und adressiert damit genau seine Datei im geteilten per-User-`tmpdir` — parallele oder fremde State-Files sind unschädlich; ohne Selektor bleibt der Einzeldatei-Fallback (bei Mehrdeutigkeit nennt die Fehlermeldung den Selektor). Neues Subkommando `archive` verschiebt nur eine State-Datei in Phase `closing` atomar nach `issue-pipeline/archive/`; `SKILL.md` trägt `$TARGET` an allen `$STATE`-Aufrufstellen und archiviert in Phase 5 nach dem autonomen Close (bei „User action needed“ bleibt der State in `closing`). Fix 2 (Unterverzeichnis pro Pipeline) verworfen. Implementation: `defdfa0` (Pin-Erwartung der Suite nachgezogen) + `7b3b919` (#158-Kern). 188 Tests grün.
+**Issue-Pipeline-State explizit adressierbar + `archive` (#158, 2026-12-15) — CLOSING:** `pipeline-state.py` verlangt/akzeptiert an allen State-Subkommandos `--repo OWNER/REPO --issue N` und adressiert damit genau seine Datei im geteilten per-User-`tmpdir` — parallele oder fremde State-Files sind unschädlich; ohne Selektor bleibt der Einzeldatei-Fallback (bei Mehrdeutigkeit nennt die Fehlermeldung den Selektor). Neues Subkommando `archive` verschiebt nur eine State-Datei in Phase `closing` atomar nach `issue-pipeline/archive/`; `SKILL.md` trägt `$TARGET` an allen `$STATE`-Aufrufstellen und archiviert in Phase 5 nach dem autonomen Close (bei „User action needed“ bleibt der State in `closing`). Fix 2 (Unterverzeichnis pro Pipeline) verworfen. Implementation: `defdfa0` (Pin-Erwartung der Suite nachgezogen) + `7b3b919` (#158-Kern) + `b847706` (Doku-Nachlauf, Pre-Close-Persistenz). 188 Tests grün, Code-Review approved (Runde 1), Plan-Review approved (Runde 2). Meta-Befund des Laufs: die Pipeline für #158 selbst traf den Bug live (fremder State `polished-recognition-290` im geteilten Tmpdir) und lief auf dem dokumentierten Workaround-Verzeichnis — mit diesem Fix erledigt. Der Issue schließt mit diesem Commit.
 
 **Pre-close-Wissensmuster in `issue-workflow` (#157, 2026-12-13):** Der Post-Close-Pattern ist ersetzt: Knowledge-Persistence läuft **einmal, vor dem Close** — nach dem letzten Code-Commit, ihr eigener Commit ist der **letzte Commit vor dem Issue-Close**. `STATE.md` zeichnet das Issue als **"closing"** (Arbeit fertig, der Issue schließt mit diesem Commit); die Sub-Issues-Prüfung wandert vor den Persistence-Lauf, sodass keine Doku geschrieben wird, wenn der Close blockiert ist. Bewusst **kein** Close-Failure-Fix-up: die allgemeine Regel („nicht schließen, wenn der Schritt fehlschlägt“) genügt, „closing“ bleibt auch bei offenem Issue wahr. Checkpoint-Modus unverändert, knowledge-persistence schließt weiterhin nie selbst. Geändert: `finish`-Modus + Issue Completion + Done-when in `skills/issue-workflow/SKILL.md`, Schritt-8-Notiz in `skills/knowledge-persistence/SKILL.md`, Phase 5 in `skills/issue-pipeline/SKILL.md`, CONVENTIONS.md + ARCHITECTURE.md. Implementation: `d9cda64`. 180 Tests grün, `okf-check` grün, kein „post-close“-Restfund.
 
