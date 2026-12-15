@@ -257,22 +257,25 @@ Do not "fix" the tests for this; export the identity variables for the run.
 - **`roster.tsv` gehört nicht in den Lauf-Ordner.** Zwischendatei unter
   `/tmp/opencode/` ablegen — sonst landet sie im `-T`-Commit.
 
-## Issue-Pipeline State im geteilten per-User-`tmpdir` (2026-12-13, #155)
+## Issue-Pipeline State im geteilten per-User-`tmpdir` (2026-12-13, #155; behoben #158 am 2026-12-15)
 
-- **Fremde, fertige State-Files blockieren einen neuen Lauf.**
-  `skills/issue-pipeline/scripts/pipeline-state.py` geht von *einem* State-File
-  pro `<tmpdir>/issue-pipeline/` aus („one pipeline per user and host at a
-  time", Docstring von `state_path`) und bricht ab, wenn dort mehrere liegen:
-  `expected exactly one state file, found 2`. Das per-User-`tmpdir`
-  (`/tmp/opencode-<username>`) ist aber **über Sessions und Repositories
-  geteilt** — ein beendeter Lauf aus einem anderen Repo hinterlässt seinen
-  State (`polished-recognition` #284, Issue am 2026-12-12 geschlossen, State
-  blieb auf Phase `closing`), und die `comment`/`enter`-Kommandos des neuen
-  Laufs scheitern daran. **Vor** dem ersten `init`/`comment`/`enter` also
-  `ls <tmpdir>/issue-pipeline/` prüfen und fertige States nach
-  `issue-pipeline/archive/` verschieben (dort liegen die früheren Läufe
-  bereits); das Löschen ist nicht nötig und die Datei ist der einzige Beleg
-  des alten Laufs. Die Annahme „ein Lauf zur Zeit“ passt nicht zur geteilten
-  `tmpdir`-Realität — die Robustheit (`--repo/--issue` für alle Subkommandos
-  oder Auto-Archivierung abgeschlossener States) ist ein HANDOFF-Task, kein
-  Fix in einem Audit-Lauf.
+- **Fremde, fertige State-Files blockierten einen neuen Lauf.**
+  Das per-User-`tmpdir` (`/tmp/opencode-<username>`) ist **über Sessions und
+  Repositories geteilt**; ein beendeter Lauf aus einem anderen Repo hinterließ
+  seinen State (`polished-recognition` #284, Phase `closing`), und
+  `comment`/`enter` scheiterten mit `expected exactly one state file, found 2`.
+- **Seit #158:** Alle State-Subkommandos (`show`, `comment`, `enter`, `base`,
+  `verdict`, `budget`, `phase`) referenzieren ihren State explizit über
+  `--repo OWNER/REPO --issue N` — andere Dateien im Ordner sind damit
+  unschädlich. Ohne Selektor gilt nur noch der Einzeldatei-Fallback; bei 0
+  oder ≥2 Dateien nennt der Fehler den Selektor (`--repo`/`--issue` sind nur
+  gemeinsam gültig). Ein beendeter Lauf (`phase == closing`) wird mit
+  `archive --repo … --issue …` atomar nach `<tmpdir>/issue-pipeline/archive/`
+  verschoben; `archive` lehnt aktive Phasen ab. Der Skill ruft `archive` in
+  Phase 5 nach dem Close (im Zweig „User action needed“ bleibt der State
+  bewusst in `closing` liegen).
+- **Historische Notiz:** Der frühere Workaround war manuelles
+  `mv <tmpdir>/issue-pipeline/<state>.json <tmpdir>/issue-pipeline/archive/`
+  vor dem ersten `init`/`comment`/`enter`; Löschen ist unnötig (die Datei ist
+  der einzige Beleg des alten Laufs). Bei fremden Resten und einem Aufruf ohne
+  Selektor hilft der Selektor, nicht das Verschieben.
