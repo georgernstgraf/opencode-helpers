@@ -68,7 +68,7 @@ state (see `agents/issue-reviewer.md`, "Folgerunden").
    prints the decision (`CONTINUE`, `APPROVED`, `ESCALATE`); the orchestrator
    acts on that line and never keeps the round count in its own context.
    Owner-authorized round extensions go through the script too
-   (`$STATE budget --phase <p> --rounds <n>`, counter reset included); the
+   (`$STATE budget $TARGET --phase <p> --rounds <n>`, counter reset included); the
    state file is never hand-edited.
 3. **Push, then review.** The worker commits and pushes green units directly
    to the trunk line (the `issue-workflow` policy). Review findings become
@@ -97,8 +97,13 @@ there, never in the repository:
 
 ```bash
 STATE="python3 ~/.config/opencode/skills/issue-pipeline/scripts/pipeline-state.py --tmpdir <dir>"
-$STATE init --repo <owner>/<repo> --issue <N>
+TARGET="--repo <owner>/<repo> --issue <N>"
+$STATE init $TARGET
 ```
+
+Every state subcommand takes the explicit selector `$TARGET` — it makes
+parallel or foreign state files in the shared per-user temp directory
+harmless. Without a selector only a single existing state file is accepted.
 
 `init` prints `NEW planning` or `RESUME <phase>` — after a lost session, run
 `/issue <N>` again and pick up at the printed phase. The plan comment on the
@@ -134,7 +139,7 @@ closures together with the plan.
   to ask, by the same evidence rule. "Needs-owner" is justified only by what
   is NOT derivable from the repository (a preference, a product call, a risk
   acceptance). The sieve consumes no round budget (it runs before
-  `$STATE enter --phase plan_review`). Dropped questions appear in the user
+  `$STATE enter $TARGET --phase plan_review`). Dropped questions appear in the user
   round as one transparency line each ("already settled — applying X
   (source: …)"), overridable by typing a custom answer. Keep this reviewer
   session: it is session A and continues into the plan-review loop (phase 2),
@@ -151,8 +156,8 @@ closures together with the plan.
 
 When the user approves the plan, post it as one comment
 (`gh issue comment <N> --body-file <plan file>`), record the comment id
-(`$STATE comment --id <id>`) and enter the review loop
-(`$STATE enter --phase plan_review`).
+(`$STATE comment $TARGET --id <id>`) and enter the review loop
+(`$STATE enter $TARGET --phase plan_review`).
 
 ## Phase 2 — Plan review (autonomous loop)
 
@@ -176,7 +181,7 @@ Only `blocking` items keep the loop open. The reviewer reports the JSON and
 writes nothing — the orchestrator saves it to a verdict file and registers it:
 
 ```bash
-$STATE verdict --phase plan_review --file <verdict file>
+$STATE verdict $TARGET --phase plan_review --file <verdict file>
 ```
 
 - `CONTINUE n/<budget>` — send every blocking item to the planner's **existing**
@@ -207,12 +212,12 @@ the loop's history.
 Before the worker starts, record the base commit of the diff:
 
 ```bash
-$STATE base --sha "$(git rev-parse HEAD)"
+$STATE base $TARGET --sha "$(git rev-parse HEAD)"
 ```
 
 Only once the worker has reported, open the code review loop with
-`$STATE enter --phase code_review` (refused without the base commit; a
-mis-sequenced enter is corrected with `$STATE phase --set implementation`).
+`$STATE enter $TARGET --phase code_review` (refused without the base commit; a
+mis-sequenced enter is corrected with `$STATE phase $TARGET --set implementation`).
 
 The brief points at the plan file and follows the mandatory delegation
 components of the `orchestration` skill: step 0 pull (abort and report on
@@ -230,12 +235,12 @@ missing dependency) comes back as the report and goes to the user.
 Once the code review loop is open, dispatch the **reviewer** as a FRESH
 session (session B — it must not inherit session A's plan-review
 deliberations) with the issue number, the plan file and the
-diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show`). It
+diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`). It
 checks test quality (forced execution, not a cached green), unnecessary
 complexity, and conformance to the plan's checklist. The reviewer is
 read-only by design: it reads tests and artifacts but runs no build.
 
-Register the verdict with `$STATE verdict --phase code_review --file <file>`.
+Register the verdict with `$STATE verdict $TARGET --phase code_review --file <file>`.
 
 - `CONTINUE n/<budget>` — send the blocking items to the worker's **existing**
   session; it fixes them in green follow-up commits and reports. Then
@@ -256,9 +261,12 @@ close-notes) runs **before** the close, as the issue's last commit — the
 pre-close pattern of `issue-workflow`.
 
 - The plan states one of two closing conditions. **Autonomous:** close the
-  issue and name the number in the final message.
+  issue, name the number in the final message, then archive the finished run
+  with `$STATE archive $TARGET` — it prints `ARCHIVED <name>` (the state file
+  moves to `issue-pipeline/archive/` and the shared tmpdir stays clean).
 - **User action needed** (the plan names what, e.g. a device check): do not
-  close. Report what is done and what the user has to do.
+  close and do not archive. Report what is done and what the user has to do;
+  the state stays in `closing` so `/issue <N>` resumes with `RESUME closing`.
 - **Superseded tickets:** for every ticket the approved plan names as
   `superseded-by-this` — and only those — close it with a referencing
   comment (`superseded by #<N>, implemented in <sha>`) once verification is

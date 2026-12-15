@@ -1,15 +1,18 @@
 """Guards the issue pipeline (`/issue <N>` → `issue-pipeline` skill).
 
-Three things are pinned here, all host-independent:
+Four things are pinned here, all host-independent:
 
 1. The loop cap lives in a script, not in the model's memory. `pipeline-state.py`
    must escalate at the fifth contested verdict, leave a loop only on an
    approved verdict, and refuse a phase jump that skips a precondition.
-2. The reviewer comes from another model family than the planner and the
+2. Every state subcommand accepts an explicit `--repo`/`--issue` selector so
+   parallel pipelines in the shared per-user tmpdir cannot collide; `archive`
+   moves only a `closing` state file into `issue-pipeline/archive/`.
+3. The reviewer comes from another model family than the planner and the
    worker (a same-family reviewer shares the planner's blind spots), and
    every agent file pins its model explicitly — an unpinned sub-agent would
    silently follow the newest catalog model.
-3. The model table in the skill and the agent files never drift apart.
+4. The model table in the skill and the agent files never drift apart.
 """
 
 import importlib.util
@@ -261,13 +264,69 @@ class PipelineStateTest(unittest.TestCase):
         self.assertNotEqual(self.enter("plan_review").returncode, 0)
         self.assertNotEqual(self.state("base", "--sha", "abc123").returncode, 0)
 
-    def test_a_second_state_file_makes_the_target_ambiguous(self):
+    def test_second_state_file_is_harmless_with_an_explicit_selector(self):
+        self.assertEqual(self.state("init", "--repo", "owner/repo", "--issue", "7")
+                         .stdout.strip(), "NEW planning")
+        self.assertEqual(self.state("init", "--repo", "other/repo", "--issue", "9")
+                         .stdout.strip(), "NEW planning")
+        result = self.state("show", "--repo", "owner/repo", "--issue", "7")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)["repo"], "owner/repo")
+        self.assertEqual(json.loads(result.stdout)["issue"], "7")
+        result = self.state("comment", "--repo", "other/repo", "--issue", "9",
+                            "--id", "42")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "COMMENT 42")
+        self.assertEqual(
+            json.loads(self.state("show", "--repo", "owner/repo", "--issue", "7")
+                       .stdout)["comment"],
+            None,
+        )
+        self.assertEqual(
+            json.loads(self.state("show", "--repo", "other/repo", "--issue", "9")
+                       .stdout)["comment"],
+            "42",
+        )
+
+    def test_selectorless_call_with_two_state_files_names_the_selector(self):
         self.init()
-        self.state("comment", "--id", "42")
-        folder = os.path.join(self.base, "issue-pipeline")
-        with open(os.path.join(folder, "other-1.json"), "w", encoding="utf-8") as handle:
-            handle.write("{}")
-        self.assertNotEqual(self.state("show").returncode, 0)
+        self.state("init", "--repo", "other/repo", "--issue", "9")
+        result = self.state("show")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--repo", result.stderr)
+
+    def test_a_half_selector_is_refused(self):
+        self.init()
+        for extra in (("--repo", "owner/repo"), ("--issue", "7")):
+            result = self.state("show", *extra)
+            self.assertNotEqual(result.returncode, 0, extra)
+            self.assertIn("together", result.stderr, extra)
+
+    def test_explicit_selector_without_a_state_file_points_to_init(self):
+        result = self.state("show", "--repo", "absent/repo", "--issue", "1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("init", result.stderr)
+
+    def test_every_state_subcommand_accepts_the_selector(self):
+        self.init()
+        self.state("comment", "--repo", "owner/repo", "--issue", "7", "--id", "42")
+        verdict = os.path.join(self.base, "approved.json")
+        with open(verdict, "w", encoding="utf-8") as handle:
+            json.dump(APPROVED, handle)
+        selector = ("--repo", "owner/repo", "--issue", "7")
+        calls = [
+            ("show",),
+            ("comment", "--id", "42"),
+            ("enter", "--phase", "plan_review"),
+            ("base", "--sha", "abc123"),
+            ("verdict", "--phase", "plan_review", "--file", verdict),
+            ("budget", "--phase", "plan_review", "--rounds", "3"),
+            ("phase", "--set", "planning"),
+            ("archive",),
+        ]
+        for call in calls:
+            result = self.state(call[0], *selector, *call[1:])
+            self.assertNotIn("unrecognized arguments", result.stderr, call)
 
     def test_state_file_lives_outside_the_repository(self):
         self.init()
@@ -277,6 +336,53 @@ class PipelineStateTest(unittest.TestCase):
             sorted(os.listdir(os.path.join(self.base, "issue-pipeline"))),
             ["owner-repo-7.json"],
         )
+
+
+class ArchiveTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = self._tmp.name
+        self.folder = os.path.join(self.base, "issue-pipeline")
+        self.source = os.path.join(self.folder, "owner-repo-7.json")
+        self.archived = os.path.join(self.folder, "archive", "owner-repo-7.json")
+
+    def state(self, *args):
+        return run("--tmpdir", self.base, *args)
+
+    def closing(self):
+        self.state("init", "--repo", "owner/repo", "--issue", "7")
+        self.state("phase", "--repo", "owner/repo", "--issue", "7", "--set", "closing")
+
+    def test_archive_moves_a_closing_state(self):
+        self.closing()
+        result = self.state("archive", "--repo", "owner/repo", "--issue", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "ARCHIVED owner-repo-7.json")
+        self.assertFalse(os.path.exists(self.source))
+        self.assertTrue(os.path.isfile(self.archived))
+
+    def test_archive_refuses_an_active_pipeline(self):
+        self.state("init", "--repo", "owner/repo", "--issue", "7")
+        result = self.state("archive", "--repo", "owner/repo", "--issue", "7")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("closing", result.stderr)
+        self.assertTrue(os.path.isfile(self.source))
+        self.assertFalse(os.path.exists(self.archived))
+
+    def test_init_creates_a_fresh_state_after_archive(self):
+        self.closing()
+        self.state("archive", "--repo", "owner/repo", "--issue", "7")
+        result = self.state("init", "--repo", "owner/repo", "--issue", "7")
+        self.assertEqual(result.stdout.strip(), "NEW planning")
+
+    def test_state_enumeration_ignores_the_archive_folder(self):
+        self.closing()
+        self.state("archive", "--repo", "owner/repo", "--issue", "7")
+        self.state("init", "--repo", "other/repo", "--issue", "9")
+        result = self.state("show")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["repo"], "other/repo")
 
 
 if __name__ == "__main__":

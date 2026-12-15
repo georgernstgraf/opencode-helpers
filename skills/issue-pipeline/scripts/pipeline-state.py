@@ -7,7 +7,10 @@ autonomous session is the weakest link of the pipeline. The state file holds
 the facts, the script decides CONTINUE / ADVANCE / ESCALATE.
 
 Subcommands (one line on stdout, exit code 0 on success; a refused input
-prints the reason and exits non-zero):
+prints the reason and exits non-zero). Every state subcommand accepts
+`--repo O/R --issue N` to select its state file explicitly — required for
+parallel pipelines sharing the per-user temp directory; without the selector
+the single existing state file is used as a fallback:
 
   tmpdir                         print the per-user temp directory (created)
   init   --repo O/R --issue N    create the state file (idempotent)
@@ -22,6 +25,8 @@ prints the reason and exits non-zero):
                                  consumed-round count; default: MAX_ROUNDS)
   phase  --set P                 correct the main phase (correction tool; the
                                  normal flow never needs it)
+  archive                        move a closing state file to
+                                 `<tmpdir>/issue-pipeline/archive/`
 
 Loop phases are `plan_review` and `code_review`; each runs on its own budget
 (default MAX_ROUNDS verdicts, extendable via `budget`), and only an `approved`
@@ -71,12 +76,16 @@ def user_tmpdir(base=None, user=None):
 
 
 def state_path(args):
-    """The state file — the single `*.json` in `<tmpdir>/issue-pipeline/`.
+    """The state file for `--repo`/`--issue` — or the single `*.json` fallback.
 
-    `init` knows repo and issue; every later command addresses the one state
-    file of the temp directory (one pipeline per user and host at a time).
+    An explicit selector wins over every other state file in the shared
+    `<tmpdir>/issue-pipeline/` folder (parallel pipelines are safe). Without a
+    selector, the only existing state file is used as a fallback; when there
+    are zero or several files the error names the selector.
     """
     folder = os.path.join(args.tmpdir, "issue-pipeline")
+    if bool(args.repo) != bool(args.issue):
+        sys.exit("--repo and --issue must be given together")
     if args.repo and args.issue:
         name = "{}-{}.json".format(args.repo.replace("/", "-"), args.issue)
         return os.path.join(folder, name)
@@ -88,7 +97,8 @@ def state_path(args):
         )
     if len(found) != 1:
         sys.exit(
-            "expected exactly one state file in {}, found {}".format(folder, len(found))
+            "expected exactly one state file in {}, found {} — "
+            "pass --repo OWNER/REPO --issue N".format(folder, len(found))
         )
     return os.path.join(folder, found[0])
 
@@ -115,11 +125,10 @@ def cmd_tmpdir(args):
 
 
 def cmd_init(args):
-    path = state_path(args)
-    if os.path.exists(path):
+    if os.path.exists(args.path):
         state = load(args)
         if state.get("repo") != args.repo or state.get("issue") != args.issue:
-            sys.exit("state file {} belongs to another issue".format(path))
+            sys.exit("state file {} belongs to another issue".format(args.path))
         print("RESUME {}".format(state["phase"]))
         return
     state = {
@@ -131,7 +140,6 @@ def cmd_init(args):
         "base": None,
         "comment": None,
     }
-    args.path = path
     store(args, state)
     print("NEW planning")
 
@@ -217,6 +225,22 @@ def cmd_phase(args):
     print("PHASE {}".format(args.set))
 
 
+def cmd_archive(args):
+    """Move a finished state file to `<tmpdir>/issue-pipeline/archive/`."""
+    state = load(args)
+    if state.get("phase") != "closing":
+        sys.exit(
+            "only a closing pipeline can be archived (phase is {})".format(
+                state.get("phase")
+            )
+        )
+    dest_dir = os.path.join(args.tmpdir, "issue-pipeline", "archive")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, os.path.basename(args.path))
+    os.replace(args.path, dest)
+    print("ARCHIVED {}".format(os.path.basename(dest)))
+
+
 def cmd_verdict(args):
     state = load(args)
     if args.phase not in LOOP_PHASES:
@@ -260,33 +284,49 @@ def main(argv=None):
     init.add_argument("--issue", required=True)
     init.set_defaults(func=cmd_init)
 
-    sub.add_parser("show").set_defaults(func=cmd_show)
+    def add_state_selector(subparser):
+        subparser.add_argument("--repo", metavar="OWNER/REPO")
+        subparser.add_argument("--issue")
+
+    show = sub.add_parser("show")
+    add_state_selector(show)
+    show.set_defaults(func=cmd_show)
 
     enter = sub.add_parser("enter")
+    add_state_selector(enter)
     enter.add_argument("--phase", required=True, choices=list(LOOP_PHASES))
     enter.set_defaults(func=cmd_enter)
 
     base = sub.add_parser("base")
+    add_state_selector(base)
     base.add_argument("--sha", required=True)
     base.set_defaults(func=cmd_base)
 
     comment = sub.add_parser("comment")
+    add_state_selector(comment)
     comment.add_argument("--id", required=True)
     comment.set_defaults(func=cmd_comment)
 
     verdict = sub.add_parser("verdict")
+    add_state_selector(verdict)
     verdict.add_argument("--phase", required=True, choices=LOOP_PHASES)
     verdict.add_argument("--file", required=True)
     verdict.set_defaults(func=cmd_verdict)
 
     budget = sub.add_parser("budget")
+    add_state_selector(budget)
     budget.add_argument("--phase", required=True, choices=list(LOOP_PHASES))
     budget.add_argument("--rounds", type=int, default=MAX_ROUNDS)
     budget.set_defaults(func=cmd_budget)
 
     phase = sub.add_parser("phase")
+    add_state_selector(phase)
     phase.add_argument("--set", dest="set", required=True, choices=PHASES)
     phase.set_defaults(func=cmd_phase)
+
+    archive = sub.add_parser("archive")
+    add_state_selector(archive)
+    archive.set_defaults(func=cmd_archive)
 
     args = parser.parse_args(argv)
     args.repo = getattr(args, "repo", None)
