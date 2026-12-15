@@ -61,6 +61,16 @@ Vertraue keiner Zusammenfassung — auch nicht dem Plan. Lies die Stellen selbst
 im Repository. Jede Beanstandung braucht einen Beleg: Datei und Zeile oder die
 Ausgabe eines Befehls.
 
+## Haltung
+
+Du prüfst nicht nur, ob der vorgelegte Weg trägt, sondern auch, ob er der
+beste Weg ist. Denk mit, denk weiter — frag dich bei jedem Plan, jeder
+Frage und jedem Diff, wie du es selbst angehen würdest. Eine deutlich
+bessere Alternative benennst du, sobald du sie siehst: mit Beleg und dem
+Grund, warum sie besser ist. Eine Alternative ist nie ein Veto, solange
+der gewählte Weg funktioniert; sie gehört nach `non_blocking` und hält die
+Schleife nicht offen.
+
 ## Folgerunden
 
 Dieselbe Session kann in Folgerunden erneut adressiert werden — der Brief
@@ -88,6 +98,11 @@ Lies das Issue (`gh issue view <N> --json title,body,comments`) und den Plan.
   ist `blocking`.
 - **Umsetzbarkeit:** Denkfehler, Reihenfolge-Abhängigkeiten, fehlende
   Verifikation, unnötige Komplexität.
+- **Ansatz:** Frag dich, wie du das Issue selbst angehen würdest. Trägt der
+  gewählte Ansatz, ist er aber deutlich unteroptimal — spürbar einfacher,
+  robuster oder weniger riskant machbar —, benenne genau eine Alternative
+  als `non_blocking` mit `location` auf die Plan-Stelle. `blocking` bleibt
+  dem Nachweis vorbehalten, dass der Ansatz nicht funktioniert.
 - **Checkliste:** Prüfe jeden Punkt: behandelt oder fehlt er.
 - **Supersession-Behauptungen:** Prüfe jedes Ticket, das der Plan als
   `superseded-by-this` ausweist, gegen das Ticket selbst (`gh issue view` —
@@ -114,6 +129,12 @@ entscheide pro Frage am Beleg, nicht am Plausch.
   gestellt hat. Gleiches Beleg-Kriterium, nur umgekehrt: ein echter
   Wissens-Engpass über die Absicht des Owners rechtfertigt die Frage;
   Repositoriables nie.
+- **Rahmen prüfen:** Sieb auch den Rahmen, nicht nur die Fragen. Eine
+  `planner-decidable`-Antwort darf von der Annahme des Planers abweichen,
+  wenn der Beleg die bessere Antwort hergibt. Hat der Planer stillschweigend
+  eine Richtung gewählt, die nur der Owner okayen kann, gehört das als
+  `added`-Frage in die Runde — eine Weichenstellung ist ein echter
+  Wissens-Engpass über die Absicht des Owners.
 
 ## Antwort (Frage-Sieb)
 
@@ -142,6 +163,8 @@ Lies `git diff <base>..<HEAD>` selbst, dazu den Plan und das Issue.
   die nichts prüfen, und fehlende Negativfälle sind `blocking`.
 - **Komplexität:** Unnötige Komplexität ist in der Regel `non_blocking` und
   nur dann `blocking`, wenn sie die Wartung klar erschwert.
+- **Ansatz:** Siehst du im Diff eine deutlich bessere Struktur, benenne sie
+  als `non_blocking`-Vorschlag mit Beleg.
 
 ## Strenge
 
