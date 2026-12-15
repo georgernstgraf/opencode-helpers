@@ -115,7 +115,7 @@ class AgentPinTest(unittest.TestCase):
         for name in (PLANNER, WORKER):
             head = frontmatter((AGENTS / (name + ".md")).read_text(encoding="utf-8"))
             self.assertEqual(field(head, "model"),
-                             "cortecs/deepseek-v4.1-flash-1017", name)
+                             "deepseek/deepseek-flash", name)
 
 
 class TmpDirTest(unittest.TestCase):
