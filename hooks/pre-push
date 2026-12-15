@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+#
+# pre-push hook - schedule an `opencode service restart` AFTER the push.
+#
+# Git has no post-push hook; pre-push is the only client-side push hook. So
+# the restart is scheduled detached and delayed: systemd-run --user puts it
+# into its own transient unit (oc-post-push), outside opencode.service's
+# cgroup, 10s out - the transfer finishes first, then the session that
+# pushed dies. A restart tears down the invoking agent session
+# (docs/ai/PITFALLS.md); doing it only once the work is pushed is the point.
+#
+# Activation: a `.git/opencode` symlink pointing at the opencode binary.
+# This clone restarts only when that symlink exists - every other clone of
+# this repository stays silent. The symlink also replaces the PATH search
+# ("care for PATH"): a hook inherits whatever environment the invoker had
+# (IDE, cron, another agent), and ~/.opencode/bin is not reliably on it;
+# the symlink target is an absolute path, no lookup needed. Bootstrap per
+# clone:
+#   ln -s "$HOME/.opencode/bin/opencode" .git/opencode
+#
+# Guards, because a hook must never make a push fail (exit 0 everywhere):
+#   - empty stdin (nothing to push) -> nothing scheduled, silent,
+#   - OC_NO_SERVICE_RESTART=1 -> the hook is off, silent,
+#   - no .git/opencode symlink -> not activated, silent,
+#   - symlink does not resolve to an executable, opencode.service not
+#     installed, no user bus, no systemd-run -> one WARN line, exit 0.
+#
+# Bursts coalesce: repeated pushes within the window reuse the fixed
+# transient name oc-post-push; `systemctl --user reset-failed` clears a
+# leftover failed unit first so the name stays reusable.
+#
+# Exit: always 0.
+
+set -u
+
+TAG="post-push"
+
+say() { printf '%s: %s\n' "$TAG" "$*" >&2; }
+
+# pre-push gets the refs-to-push on stdin; drain it before anything else -
+# an unread pipe must never break git - and treat emptiness as "nothing to
+# push".
+input="$(cat 2>/dev/null || true)"
+
+[ "${OC_NO_SERVICE_RESTART:-0}" = "1" ] && exit 0
+[ -n "$input" ] || exit 0
+
+# ~/.opencode/bin first: whatever the binary shells out to must be found
+# even when the invoker's PATH is minimal.
+export PATH="${HOME:-}/.opencode/bin:${PATH:-/usr/local/bin:/usr/bin:/bin}"
+
+gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
+[ -n "$gitdir" ] || exit 0
+
+# The opt-in: no symlink, no restart - silent, the normal case.
+link="$gitdir/opencode"
+[ -L "$link" ] || exit 0
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+bin="$(readlink -f "$link" 2>/dev/null || true)"
+if [ -z "$bin" ] || [ ! -x "$bin" ]; then
+    say "WARN: $link does not resolve to an executable - nothing scheduled"
+    exit 0
+fi
+
+unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/opencode.service"
+if [ ! -e "$unit" ]; then
+    say "WARN: opencode.service not installed - nothing scheduled"
+    exit 0
+fi
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR:-}" ]; then
+    say "WARN: no user bus (XDG_RUNTIME_DIR unset or missing) - nothing scheduled"
+    exit 0
+fi
+
+if ! have systemd-run; then
+    say "WARN: systemd-run not found in PATH - nothing scheduled"
+    exit 0
+fi
+
+if have systemctl; then
+    systemctl --user reset-failed oc-post-push >/dev/null 2>&1 || true
+fi
+
+if systemd-run --user --unit=oc-post-push --on-active=10s \
+    --description="opencode-helpers post-push restart" \
+    "$bin" service restart >/dev/null 2>&1; then
+    say "scheduled: opencode service restart in 10s (oc-post-push)"
+else
+    say "restart already pending (oc-post-push exists)"
+fi
+
+exit 0

@@ -49,7 +49,7 @@ opencode-helpers/
 ├── agents/              # Globale OpenCode-Agents (flache <name>.md)
 ├── commands/            # Slash-Kommandos (thin wrappers)
 ├── skills/              # Workflow-Skills (die eigentliche Logik)
-├── hooks/               # Repo-Hooks (core.hooksPath hooks): Unit-Sync nach git pull
+├── hooks/               # Repo-Hooks (core.hooksPath hooks): Unit-Sync nach git pull; pre-push plant einen verzögerten opencode-Restart (Opt-in: .git/opencode-Symlink)
 ├── docs/ai/             # Knowledge-Persistence-Dateien
 ├── scripts/             # Utility-Skripte (z.B. MCP-Server)
 ├── dotfiles/            # Gemeinsame Shell-Funktionen (alle Hosts, via ~/.bash_aliases)
