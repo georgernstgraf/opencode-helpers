@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — unabhängiger Reviewer für Pläne, Code und das Frage-Sieb. Prüft jede Aussage selbst am Repository und urteilt in einem festen JSON-Format; nur belegte, wesentliche Mängel sind blocking. Read-only.
 mode: subagent
-model: zai-coding-plan/glm-5.4
+model: opencode-go/glm-5.4
 permissions:
   - action: edit
     resource: "*"
