@@ -82,6 +82,10 @@ state (see `agents/issue-reviewer.md`, "Folgerunden").
   nothing is local; with local changes report and let the user decide).
 - The issue exists and is open: `gh issue view <N> --json title,body,comments`.
   Announce it ("Working under issue #<N>: <title>").
+- Title the session after the issue: `#<N> <title>` (Code Mode
+  `tools.opencode.session.rename`, omitting `sessionID` renames the current
+  session) — set once, right after the announcement; a resumed run in a fresh
+  session re-titles the same way.
 
 ## Working directory
 
