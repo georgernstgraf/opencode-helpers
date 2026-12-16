@@ -3,8 +3,10 @@ name: create-lesson
 description: "Richtet zu einem Kompetenzmodul (KM) oder einem Thema daraus eine
   kohortenagnostische Lesson her (self-contained HTML: Lektion und Präsentation
   in einem — Erklärung, Lernquizzes, drei Aufgaben, beamer-tauglich) und legt
-  sie als Prepared Lesson in unterricht/<PREFIX>-<NN>-<slug>/ ab (und verlinkt
-  sie im Lernplattform-Navigator index.html) — ohne lauffähigen Projektcode,
+  sie als Prepared Lesson in unterricht/<PREFIX>-<NN>-<slug>/ ab (und trägt
+  sie im selben Commit in die Lernplattform-Listung ein: Lesson-Manifest
+  assets/lessons.js, wenn das Repo eines hat — sonst Navigator index.html) —
+  ohne lauffähigen Projektcode,
   Beispielprojekte liegen in der Beispielprojekt-Ablage des Repos. Eine
   Zuordnung zu einer geplanten Unterrichtseinheit im Semesterplan ist möglich,
   aber optional — die Lesson gehört zum Thema und KM, nicht zu einer Kohorte.
@@ -62,20 +64,31 @@ Kanonische Referenz-Implementierung (zentrales `assets/`, Bootstrap/Badge,
 Präsentation in einem** (Grundregel 6): **eine** HTML, kein Foliensatz,
 kein Framework/CDN.
 
-## Lernplattform: GitHub Pages & `index.html`
+## Lernplattform: GitHub Pages & Listung (`index.html` / Manifest)
 
 **GitHub Pages ist die Lernplattform des Repos.** Veröffentlicht und verlinkt
-wird **ausschließlich `unterricht/`** — plus das zentrale `assets/` und der
-Navigator `index.html`. Alles andere ist **nicht** Teil der Lernplattform:
-Kohorten-Ordner, `lehrplan/`, `Unterlagen/`, Archiv-Ordner usw. werden weder
-deployt noch vom Navigator verlinkt.
+wird **ausschließlich `unterricht/`** — plus das zentrale `assets/` und die
+Root-`index.html` (Landing Page mit gerenderter Liste bzw. Navigator).
+Alles andere ist **nicht** Teil der Lernplattform: Kohorten-Ordner,
+`lehrplan/`, `Unterlagen/`, Archiv-Ordner usw. werden weder deployt noch von
+der Lernplattform verlinkt.
 
-- Der Root-`index.html` ist der **Navigator** der Lernplattform. Er listet die
-  Prepared Lessons aus `unterricht/<PREFIX>-<NN>-<slug>/` — gruppiert nach
-  Jahrgang/KM — und verlinkt **nur** `unterricht/`-Ziele.
-- **Jede neu gebaute Lesson wird im selben Commit im `index.html` verlinkt**
-  (Titel + ein Satz „Worum geht's"). Bestehende Blöcke/Einträge ergänzen,
-  nicht umsortieren; fehlt der passende Block, einen anlegen.
+- **Wo die Lesson gelistet wird, entscheidet die Repo-Konvention — die
+  Repo-Konvention gewinnt, nicht ein fester Name:** Hat das Repo ein
+  Lesson-Manifest `assets/lessons.js` (Docs-Sidebar-Pattern; Referenz:
+  GRG-PMM), wird die neue Lesson **im selben Commit** dort eingetragen —
+  je Lesson `path` (genau ein Pfad pro Zeile, grep-freundlich für
+  `check-links.sh`), `title`, `blurb` (ein Satz „Worum geht's") und
+  `group` (Kennung aus `window.SITE.lessonGroups`; fehlt die passende
+  Gruppe, eine anlegen). Die Root-`index.html` ist in diesen Repos eine
+  Landing Page, deren Liste `assets/nav.js` aus dem Manifest rendert —
+  kein Hand-Edit mehr. Ohne Manifest gilt der bisherige Weg: Der Root-
+  `index.html` ist der **Navigator** der Lernplattform; er listet die
+  Prepared Lessons aus `unterricht/<PREFIX>-<NN>-<slug>/` gruppiert nach
+  Jahrgang/KM, und die neue Lesson wird **im selben Commit** verlinkt
+  (Titel + Ein-Zeiler). Beide Wege: **nur** `unterricht/`-Ziele;
+  bestehende Blöcke/Einträge ergänzen, nicht umsortieren; fehlt der
+  passende Block, einen anlegen.
 - Das Deployment läuft über `.github/workflows/pages.yml` und kopiert nur
   `index.html`, `assets/` und `unterricht/` (rsync) in die Site. Fehlt der
   Workflow, einmal nach dem Vorbild des Repos (bzw. GRG-INFI/GRG-PMM) anlegen.
@@ -88,8 +101,9 @@ deployt noch vom Navigator verlinkt.
   `assets/` (kein Dot-Ordner `.assets` — Pages überspringt diese; ggf.
   `.nojekyll`); Badge-Basis aus `assets/site.js`.
 - **Referenzen liegen außerhalb des Deploys:** `GLOSSAR.md` (und weiteres
-  Root-Nachschlagewerk) wird **nicht** mitdeployt. Links aus Lessons/Navigator
-  darauf laufen daher über die **GitHub-URL** des Repos (siehe § Referenzmaterial).
+  Root-Nachschlagewerk) wird **nicht** mitdeployt. Links aus Lessons und
+  Navigator darauf laufen daher über die **GitHub-URL** des Repos
+  (siehe § Referenzmaterial).
 
 ## Referenzmaterial (nicht unter `unterricht/`)
 
@@ -216,9 +230,10 @@ unterricht/<LESSON>/beispiele/<slug>/
 
 Pflicht: eigener `daten/README.md`; **keine fremden PDFs** ins Repo (nur
 Fakten-CSVs + Quellenlink — der Slot wird deployt); Verlinkung aus
-`lesson.html` (relativ) und `aufgabe.md` (Aufgabenblock); Root-`index.html`
-bleibt unverändert; `check-links` grün. Ein installierbarer Nachtrag geht
-dagegen in die Beispielprojekt-Ablage wie oben.
+`lesson.html` (relativ) und `aufgabe.md` (Aufgabenblock); Listung der
+Lernplattform (Manifest bzw. Root-`index.html`) bleibt unverändert —
+der Slot ist Zusatzprojekt, keine Lesson; `check-links` grün. Ein
+installierbarer Nachtrag geht dagegen in die Beispielprojekt-Ablage wie oben.
 
 ## Präludium: Repo-Stand lesen (vor jedem Bau)
 
@@ -246,9 +261,10 @@ dagegen in die Beispielprojekt-Ablage wie oben.
    Repos (außerhalb `unterricht/`)? Repo-Konvention bzw. vorhandenen Ordner
    ermitteln — siehe § Beispielprojekte. Nichts anlegen, was anders benannt
    schon besteht.
-8. **Navigator:** Root-`index.html` lesen — Aufbau (Jahrgangs-/KM-Blöcke) und
-   bestehende Einträge verstehen, um die neue Lesson korrekt einzureihen
-   (§ Lernplattform).
+8. **Listung der Lernplattform:** Hat das Repo `assets/lessons.js`, dieses
+   Manifest lesen (Gruppen-IDs, Ein-Zeiler-Stil, ein Eintrag je Zeile) —
+   sonst den Root-`index.html` als Navigator (Aufbau Jahrgangs-/KM-Blöcke).
+   Ziel: die neue Lesson korrekt einreihen (§ Lernplattform).
 
 Nichts ungefragt anlegen oder migrieren, außer es fehlt zum Bau (dann ergänzen,
 Befund melden). **Kein Nachfragen** — Lücken autonom aus (a) Semesterplan,
@@ -381,10 +397,11 @@ einzige zulässige Rückfrage.
    lauffähiges Projekt, liegt dieses in der **Beispielprojekt-Ablage des Repos**
    (§ Beispielprojekte). Die Lesson **verlinkt** es relativ und dupliziert
    keinen Projektcode.
-10. **Navigator-Eintrag (Lernplattform):** Die fertige Lesson im Root-
-    `index.html` verlinken — Titel + Ein-Zeiler unter dem passenden
-    Jahrgangs-/KM-Block. Nur `unterricht/`-Ziele, keine Kohorten-/Lehrplan-
-    Links (siehe § Lernplattform).
+10. **Lernplattform-Listung:** Die fertige Lesson **im selben Commit**
+    listen — bei `assets/lessons.js` als Manifest-Eintrag (`path`/
+    `title`/`blurb`/`group`, ein Pfad pro Zeile), sonst im Root-`index.html`
+    (Titel + Ein-Zeiler unter dem passenden Jahrgangs-/KM-Block). Nur
+    `unterricht/`-Ziele, keine Kohorten-/Lehrplan-Links (§ Lernplattform).
 
 ## Schülerperspektive (Erklärungsempathie)
 
@@ -555,30 +572,39 @@ Zwei Dinge reisen mit der Lesson, statt in einer Vorlage zu leben:
     (§ Beispielprojekte) und sind dort für sich lauffähig (Tests grün).
     Unter `unterricht/` liegen **ausschließlich** Lesson-Ordner — kein
     `reference/`, kein weiterer Hilfsordner (Grundregel 3).
-12. **Lernplattform:** Die Lesson ist im Root-`index.html` verlinkt, der Link
-    löst auf, und es gibt keine Verweise auf Kohorten-/Lehrplan-Ordner; der
-    Pages-Workflow veröffentlicht nur `index.html`, `assets/` und `unterricht/`.
+12. **Lernplattform:** Die Lesson ist gelistet — als Manifest-Eintrag
+    (`assets/lessons.js`), wenn das Repo eines hat, sonst im Root-`index.html`
+    — und der Link bzw. die `path`-Angabe löst auf; es gibt keine Verweise
+    auf Kohorten-/Lehrplan-Ordner; der Pages-Workflow veröffentlicht nur
+    `index.html`, `assets/` und `unterricht/`.
 13. **Drei-Kontext-Lauffähigkeit:** Die Lesson läuft **lokal** (`./serve.sh`),
     im **VS-Code-Browser** (über die Server-URL, nicht `file://`) **und** unter
     der **Pages-Basis** (deployte URL nach dem Push bzw. lokal `/<repo>/…`
-    simuliert) — Assets/Bootstrap, Badge, Quiz, Theme und Navigator-Link
-    funktionieren in allen Kontexten; kein `<base>`, kein root-absoluter Pfad,
-    kein `file://`. Das Quiz **klickbar** prüfen (Checkboxen wählen →
-    Überprüfen → Färbung/Infokugeln → Nochmal versuchen): Lokal kann das
-    Timing den `DOMContentLoaded`-Fallstrick kaschieren, unter der
-    Pages-Basis tritt er auf (siehe Bauablauf Schritt 4).
+    simuliert) — Assets/Bootstrap, Badge, Quiz, Theme und die Listung
+    (Manifest-/Navigator-Eintrag) funktionieren in allen Kontexten; kein
+    `<base>`, kein root-absoluter Pfad, kein `file://`. Das Quiz **klickbar**
+    prüfen (Checkboxen wählen → Überprüfen → Färbung/Infokugeln → Nochmal
+    versuchen): Lokal kann das Timing den `DOMContentLoaded`-Fallstrick
+    kaschieren, unter der Pages-Basis tritt er auf (siehe Bauablauf Schritt 4).
 14. **Markup und Prosa:** Seitengerüst und Quiz-Vertrag (§ Markup &
     Lesbarkeit) eingehalten; kein `radio`, kein `data-stufe`, kein
     `niveau`, kein Show-Element, keine Inline-Styles, keine
     Kohorten-/UE-Angaben im Kopf; Sätz- und Absatzlängen im Rahmen;
     Kopfzeile der Quizze zeigt `Quiz: <thema-slug>`.
+15. **Docs-Panels (nur Repos mit Lesson-Manifest):** Auf Lesson-Seiten
+    öffnet ☰ die Lernplattform-Navigation (aktuelle Lesson markiert) und ≡
+    das In-Page-TOC aus h2/h3; beide Panels schließen per `Esc` und
+    Backdrop-Klick; geprüft bei ~375 px (Drawer/Topbar) und in
+    Desktop-Breite — die Lesson-Spalte bleibt bei zugeklappten Panels
+    unangetastet (Beamer-Regel).
 
 ## Nachziehen (gleicher Commit)
 
 - `aufgabe.md` (Beispiel 1–3) und der `<details>`-Block
   „Lehrplan & Einordnung" in der Lesson.
-- Neue Lesson im Root-`index.html` verlinken (Lernplattform-Navigator) —
-  Pflicht im selben Commit, nur `unterricht/`-Ziele.
+- Neue Lesson in der Lernplattform listen — Manifest-Eintrag
+  (`assets/lessons.js`), wenn das Repo eines hat, sonst Navigator
+  (Root-`index.html`) — Pflicht im selben Commit, nur `unterricht/`-Ziele.
 - Neue Fachbegriffe ins **Root-`GLOSSAR.md`** (mit KM-Verweis; UE-Verweis
   nur, wenn tatsächlich zugeordnet).
 - Im Abschlussbericht: **Kopierzeile** (Pfad + Kurztitel) für das
@@ -601,13 +627,15 @@ Zwei Dinge reisen mit der Lesson, statt in einer Vorlage zu leben:
 - [ ] Das Quiz ist **klickbar** geprüft (Überprüfen → Färbung + Infokugeln →
       „Nochmal versuchen") und läuft lokal, im VS-Code-Browser und unter der
       Pages-Basis.
-- [ ] Die Lesson ist im Root-`index.html` verlinkt (Titel + Ein-Zeiler) und
-      neue Fachbegriffe stehen im Root-`GLOSSAR.md`.
+- [ ] Die Lesson ist in der Lernplattform gelistet — Manifest-Eintrag
+      (`assets/lessons.js`, wenn das Repo eines hat) oder Navigator-Link
+      (Titel + Ein-Zeiler) — und neue Fachbegriffe stehen im Root-
+      `GLOSSAR.md`.
 - [ ] Der Abschlussbericht enthält die Kopierzeile für das Kohorten-README —
       und nirgends (Lesson, Bericht, `HANDOFF.md`/`STATE.md`) eine
       Kohorten- oder UE-Zuordnung.
-- [ ] Lesson, `index.html`-Eintrag und Glossar-Ergänzung liegen im selben
-      Commit.
+- [ ] Lesson, Listung (Manifest- oder Navigator-Eintrag) und Glossar-
+      Ergänzung liegen im selben Commit.
 
 ## Was dieser Skill NICHT tut
 
