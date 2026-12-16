@@ -1,12 +1,14 @@
-"""Hermetic tests for hooks/pre-push.
+"""Hermetic tests for the scheduled opencode restart: hooks/schedule-restart.sh
+wired into hooks/pre-push (after a push) and hooks/post-merge (after a pull
+that brought commits in).
 
-The hook schedules a detached, delayed `opencode service restart` via
-`systemd-run --user` after a push - but only on clones that opt in with a
-`.git/opencode` symlink pointing at the opencode binary (absolute path, no
-PATH search). Everything here runs against a throwaway HOME and a throwaway
-repository copy, with `systemd-run`, `systemctl` and the opencode binary
-replaced by recording stubs; nothing touches the real ~/.config, the real
-units, or the network, and no service is ever actually restarted.
+The scheduler runs a detached, delayed `opencode service restart` via
+`systemd-run --user` - but only on clones that opt in with a `.git/opencode`
+symlink pointing at the opencode binary (absolute path, no PATH search).
+Everything here runs against a throwaway HOME and a throwaway repository
+copy, with `systemd-run`, `systemctl` and the opencode binary replaced by
+recording stubs; nothing touches the real ~/.config, the real units, or the
+network, and no service is ever actually restarted.
 """
 
 import os
@@ -17,13 +19,34 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOOKS = os.path.join(ROOT, "hooks")
-HOOK_SCRIPTS = ("pre-push",)
+HOOK_SCRIPTS = ("pre-push", "post-merge", "sync-units.sh",
+                "schedule-restart.sh")
 
 REFS = "refs/heads/main deadbeef refs/heads/main cafebabe\n"
 
-# Tools the hook needs; symlinked into a private PATH so that no real
-# systemd-run/systemctl/opencode can leak in from the host.
-TOOLS = ("bash", "sh", "git", "cat", "readlink", "dirname", "env")
+ALPHA = """\
+[Unit]
+Description=alpha test unit
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+"""
+
+ALPHA_NEW = """\
+[Unit]
+Description=alpha test unit (updated)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+"""
+
+# Tools the wrappers and the shared scripts need; symlinked into a private
+# PATH so that no real systemd-run/systemctl/opencode can leak in from the
+# host.
+TOOLS = ("bash", "sh", "git", "grep", "cmp", "cp", "mkdir", "basename",
+         "dirname", "cat", "rm", "chmod", "mv", "sed", "env", "readlink")
 
 SYSTEMD_RUN_STUB = """\
 #!/bin/sh
@@ -47,10 +70,10 @@ exit 0
 """
 
 
-@unittest.skipUnless(os.name == "posix", "the hook is a POSIX bash script")
-class PrePushRestartTest(unittest.TestCase):
+@unittest.skipUnless(os.name == "posix", "the hooks are POSIX bash scripts")
+class ScheduledRestartTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="pre-push-test-")
+        self.tmp = tempfile.mkdtemp(prefix="sched-restart-test-")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "home")
         self.runtime = os.path.join(self.tmp, "runtime")
@@ -103,10 +126,13 @@ class PrePushRestartTest(unittest.TestCase):
         env.update(extra)
         return {k: v for k, v in env.items() if v is not None}
 
-    def make_repo(self):
+    def make_repo(self, with_scheduler=True):
         repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(repo, "hooks"))
+        os.makedirs(os.path.join(repo, "dotfiles", "systemd", "user"))
         for name in HOOK_SCRIPTS:
+            if name == "schedule-restart.sh" and not with_scheduler:
+                continue
             shutil.copy2(os.path.join(HOOKS, name),
                          os.path.join(repo, "hooks", name))
         subprocess.run(("git", "init", "-q", repo), check=True,
@@ -119,9 +145,9 @@ class PrePushRestartTest(unittest.TestCase):
             target = self.opencode_stub
         os.symlink(target, os.path.join(repo, ".git", "opencode"))
 
-    def run_hook(self, repo, stdin=REFS, **extra):
+    def run_hook(self, repo, script="pre-push", args=(), stdin=REFS, **extra):
         return subprocess.run(
-            (os.path.join(repo, "hooks", "pre-push"),),
+            (os.path.join(repo, "hooks", script),) + tuple(args),
             cwd=repo,
             env=self.env(**extra),
             input=stdin,
@@ -138,7 +164,7 @@ class PrePushRestartTest(unittest.TestCase):
     def schedules(self):
         return [c for c in self.calls() if c.startswith("systemd-run ")]
 
-    # -------------------------------------------------------------- cases --
+    # ------------------------------------------------- shared guard cases --
 
     def test_no_symlink_is_silent(self):
         repo = self.make_repo()
@@ -161,29 +187,6 @@ class PrePushRestartTest(unittest.TestCase):
         result = self.run_hook(repo, OC_NO_SERVICE_RESTART="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [])
-
-    def test_empty_stdin_schedules_nothing(self):
-        repo = self.make_repo()
-        self.activate(repo)
-        result = self.run_hook(repo, stdin="")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [])
-
-    def test_push_schedules_delayed_detached_restart(self):
-        repo = self.make_repo()
-        self.activate(repo)
-        result = self.run_hook(repo)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.schedules()), 1, self.calls())
-        call = self.schedules()[0]
-        self.assertIn("--user", call)
-        self.assertIn("--unit=oc-post-push", call)
-        self.assertIn("--on-active=10s", call)
-        self.assertIn(self.opencode_stub, call)
-        self.assertTrue(call.endswith(" service restart"), call)
-        self.assertIn("systemctl --user reset-failed oc-post-push",
-                      self.calls())
-        self.assertIn("scheduled", result.stderr)
 
     def test_dangling_symlink_warns_and_exits_zero(self):
         repo = self.make_repo()
@@ -222,6 +225,31 @@ class PrePushRestartTest(unittest.TestCase):
         self.assertIn("systemd-run", result.stderr)
         self.assertEqual(self.schedules(), [])
 
+    # ------------------------------------------------------- push (pre-push)
+
+    def test_empty_stdin_schedules_nothing(self):
+        repo = self.make_repo()
+        self.activate(repo)
+        result = self.run_hook(repo, stdin="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_push_schedules_delayed_detached_restart(self):
+        repo = self.make_repo()
+        self.activate(repo)
+        result = self.run_hook(repo)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.schedules()), 1, self.calls())
+        call = self.schedules()[0]
+        self.assertIn("--user", call)
+        self.assertIn("--unit=oc-post-push", call)
+        self.assertIn("--on-active=10s", call)
+        self.assertIn(self.opencode_stub, call)
+        self.assertTrue(call.endswith(" service restart"), call)
+        self.assertIn("systemctl --user reset-failed oc-post-push",
+                      self.calls())
+        self.assertIn("pre-push: scheduled", result.stderr)
+
     def test_second_push_within_window_coalesces(self):
         repo = self.make_repo()
         self.activate(repo)
@@ -232,18 +260,69 @@ class PrePushRestartTest(unittest.TestCase):
         self.assertEqual(len(self.schedules()), 1, self.calls())
         self.assertIn("already pending", result.stderr)
 
+    # ------------------------------------------------------- pull (post-merge)
 
-@unittest.skipUnless(os.name == "posix", "the hook is a POSIX bash script")
-class PrePushHooksPathTest(unittest.TestCase):
-    """`git config core.hooksPath hooks` really runs hooks/pre-push on a push.
+    def test_pull_schedules_delayed_detached_restart(self):
+        repo = self.make_repo()
+        self.activate(repo)
+        result = self.run_hook(repo, script="post-merge", args=("0",),
+                               stdin=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.schedules()), 1, self.calls())
+        call = self.schedules()[0]
+        self.assertIn("--unit=oc-post-push", call)
+        self.assertTrue(call.endswith(" service restart"), call)
+        self.assertIn("post-merge: scheduled", result.stderr)
+
+    def test_pull_runs_sync_and_schedule_in_order(self):
+        repo = self.make_repo()
+        self.activate(repo)
+        with open(os.path.join(repo, "dotfiles", "systemd", "user",
+                               "alpha.service"), "w") as fh:
+            fh.write(ALPHA_NEW)
+        dest = os.path.join(self.home, ".config", "systemd", "user",
+                            "alpha.service")
+        with open(dest, "w") as fh:
+            fh.write(ALPHA)
+        result = self.run_hook(repo, script="post-merge", args=("0",),
+                               stdin=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("systemctl --user daemon-reload", self.calls())
+        self.assertEqual(len(self.schedules()), 1, self.calls())
+        reload_idx = self.calls().index("systemctl --user daemon-reload")
+        sched_idx = next(i for i, c in enumerate(self.calls())
+                         if c.startswith("systemd-run "))
+        self.assertLess(reload_idx, sched_idx, self.calls())
+
+    def test_pull_without_scheduler_still_syncs(self):
+        repo = self.make_repo(with_scheduler=False)
+        with open(os.path.join(repo, "dotfiles", "systemd", "user",
+                               "alpha.service"), "w") as fh:
+            fh.write(ALPHA_NEW)
+        dest = os.path.join(self.home, ".config", "systemd", "user",
+                            "alpha.service")
+        with open(dest, "w") as fh:
+            fh.write(ALPHA)
+        result = self.run_hook(repo, script="post-merge", args=("0",),
+                               stdin=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("systemctl --user daemon-reload", self.calls())
+        self.assertEqual(self.schedules(), [])
+        with open(dest, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), ALPHA_NEW)
+
+
+@unittest.skipUnless(os.name == "posix", "the hooks are POSIX bash scripts")
+class ScheduledRestartHooksPathTest(unittest.TestCase):
+    """`git config core.hooksPath hooks` really runs the scheduler on a pull.
 
     A local bare origin, a clone with the activation config and the
-    .git/opencode symlink, one real `git push` - the stub records the
-    scheduled restart.
+    .git/opencode symlink, one real `git pull --ff-only` with incoming
+    commits - the stub records the scheduled restart.
     """
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="pre-push-hooks-path-")
+        self.tmp = tempfile.mkdtemp(prefix="sched-restart-hooks-path-")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.home = os.path.join(self.tmp, "home")
         self.runtime = os.path.join(self.tmp, "runtime")
@@ -294,7 +373,7 @@ class PrePushHooksPathTest(unittest.TestCase):
                               capture_output=True, text=True,
                               env=self.env()).stdout.strip()
 
-    def test_push_runs_the_hook_from_hooks_path(self):
+    def test_pull_runs_the_hook_from_hooks_path(self):
         origin = os.path.join(self.tmp, "origin.git")
         seed = os.path.join(self.tmp, "seed")
         clone = os.path.join(self.tmp, "clone")
@@ -315,11 +394,13 @@ class PrePushHooksPathTest(unittest.TestCase):
         self.git(clone, "config", "core.hooksPath", "hooks")
         os.symlink(self.opencode_stub, os.path.join(clone, ".git", "opencode"))
 
-        with open(os.path.join(clone, "file.txt"), "w") as fh:
+        with open(os.path.join(seed, "file.txt"), "w") as fh:
             fh.write("two\n")
-        self.git(clone, "add", "-A")
-        self.git(clone, "commit", "-qm", "second")
-        self.git(clone, "push", "-q", "origin", "main")
+        self.git(seed, "add", "-A")
+        self.git(seed, "commit", "-qm", "second")
+        self.git(seed, "push", "-q", "origin", "main")
+
+        self.git(clone, "pull", "--ff-only", "-q")
 
         with open(self.record, encoding="utf-8") as fh:
             calls = [line.strip() for line in fh if line.strip()]
@@ -330,9 +411,9 @@ class PrePushHooksPathTest(unittest.TestCase):
                         scheduled[0])
 
 
-@unittest.skipUnless(os.name == "posix", "the hook is a POSIX bash script")
-class PrePushGuardTest(unittest.TestCase):
-    def test_pre_push_hook_is_executable(self):
+@unittest.skipUnless(os.name == "posix", "the hooks are POSIX bash scripts")
+class HookGuardTest(unittest.TestCase):
+    def test_hook_scripts_are_executable(self):
         for name in HOOK_SCRIPTS:
             mode = os.stat(os.path.join(HOOKS, name)).st_mode
             self.assertTrue(mode & 0o111, "{} is not executable".format(name))

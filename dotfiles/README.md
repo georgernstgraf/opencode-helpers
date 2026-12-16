@@ -40,8 +40,11 @@ manuell: pro Host kopieren, Platzhalter (`<HOST>`, `<NODE_BIN_DIR>`) ersetzen,
 `sudo loginctl enable-linger "$USER"` setzen (sonst kein Start nach Reboot/ohne
 Login). Danach hält der post-pull-Hook des Clones (`git config core.hooksPath
 hooks`) die **bereits installierten** Units aktuell — er kopiert geänderte
-Vorlagen, sichert eine Vorgängerversion und ruft `daemon-reload`, **startet
-oder restartet aber nie einen Dienst** („restart pending").
+Vorlagen, sichert eine Vorgängerversion und ruft `daemon-reload`; der Unit-Sync
+selbst **startet oder restartet nie einen Dienst** („restart pending"). Nach
+einem Pull mit Inkommenden plant derselbe Hook zusätzlich den verzögerten
+`opencode service restart` (`hooks/schedule-restart.sh`, Opt-in per
+`.git/opencode`-Symlink, #168).
 Details und Installationsablauf: [`systemd/user/README.md`](systemd/user/README.md).
 Keine Secrets in den Units — Bot-Token und Server-Passwort liegen in der
 lokalen `~/.config/oc-tg-bot-<host>/.env` (Mode 600).

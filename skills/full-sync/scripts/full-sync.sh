@@ -138,6 +138,12 @@ PULL_ENABLED="$(cfg pull.enabled)";      [ -n "$PULL_ENABLED" ] || PULL_ENABLED=
 ON_DIVERGED="$(cfg pull.on_diverged)";   [ -n "$ON_DIVERGED" ] || ON_DIVERGED=rebase
 ON_CONFLICT="$(cfg pull.on_conflict)";   [ -n "$ON_CONFLICT" ] || ON_CONFLICT=abort-and-report
 
+# This run pulls with the clones' hooks active; a pull that brings commits in
+# would otherwise schedule a restart 10s later (hooks/schedule-restart.sh,
+# #168) and kill this sync mid-run. full-sync restarts in its own
+# --host-steps invocation instead.
+export OC_NO_SERVICE_RESTART=1
+
 LOG="$LOG_DIR/$(date +%Y%m%d-%H%M%S).log"
 # A --host-steps run is gated on the most recent SYNC report, so capture its
 # verdict before latest.log is repointed to this run's own log.

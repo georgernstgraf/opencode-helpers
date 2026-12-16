@@ -11,9 +11,13 @@ hooks` einmalig setzen — danach kopiert `hooks/post-merge` (und
 `hooks/post-rewrite` nach Rebase/Amend) geänderte Vorlagen nach
 `~/.config/systemd/user/`, sichert die Vorgängerversion und ruft einmal
 `systemctl --user daemon-reload`. Vorlagen mit Platzhaltern (`<HOST>`,
-`<NODE_BIN_DIR>`) werden übersprungen, und **der Hook startet oder restartet
-nichts** — eine geänderte Unit wird erst beim nächsten Restart wirksam
-(„restart pending"). Notausstieg: `OC_NO_UNIT_SYNC=1`.
+`<NODE_BIN_DIR>`) werden übersprungen, und **der Unit-Sync startet oder
+restartet nichts** — eine geänderte Unit wird erst beim nächsten Restart
+wirksam („restart pending"). Seit #168 plant `hooks/post-merge` nach einem
+Pull mit Inkommenden zusätzlich den verzögerten Neustart
+(`hooks/schedule-restart.sh`) — entkoppelt per `systemd-run`, aber nur auf
+Clones mit dem Opt-in-Symlink `.git/opencode`. Notausstieg:
+`OC_NO_UNIT_SYNC=1` (Sync) und `OC_NO_SERVICE_RESTART=1` (Restart-Planung).
 
 | Vorlage | Zweck |
 |---------|-------|

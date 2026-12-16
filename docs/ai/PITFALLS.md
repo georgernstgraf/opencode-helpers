@@ -155,15 +155,19 @@ Do not "fix" the tests for this; export the identity variables for the run.
   von `start` ignoriert, von `restart` übernommen). Deshalb steht in der Unit
   `ExecStart=… service restart` — auf einem gestoppten Service degradiert
   `restart` zu einem Start (Exit 0), der Boot-Pfad bleibt sicher.
-- **Der post-pull-Hook synchronisiert nur Units, er restartet nie
-  (2026-12-12, #153).** `hooks/post-merge`/`hooks/post-rewrite` (aktiviert per
+- **Der Unit-Sync im post-pull-Hook synchronisiert nur, er restartet nie — der Restart läuft separat und verzögert (2026-12-12 #153, erweitert 2026-12-16 #168).** `hooks/post-merge`/`hooks/post-rewrite` (aktiviert per
   `git config core.hooksPath hooks`) kopieren geänderte Vorlagen aus
   `dotfiles/systemd/user/` nach `~/.config/systemd/user/`, sichern eine
   Generation unter `~/.local/state/opencode-helpers/unit-sync/` und rufen
-  einmal `daemon-reload`; die Notice sagt „restart pending". Ein Restart im
-  Hook würde die aufrufende Agent-Session töten (Zeile „`systemctl --user
-  restart opencode.service` ends the opencode session" oben) und einen
-  Hintergrund-Pull zur Gefahr machen. Ein `daemon-reload` allein aktiviert
+  einmal `daemon-reload`; die Notice sagt „restart pending". Ein Restart
+  **direkt im Hook** würde die aufrufende Agent-Session töten (Zeile
+  „`systemctl --user restart opencode.service` ends the opencode session"
+  oben) und einen Hintergrund-Pull zur Gefahr machen. Seit #168 plant
+  `hooks/post-merge` nach dem Sync zusätzlich den Restart **entkoppelt und
+  10s verzögert** (`hooks/schedule-restart.sh`, `systemd-run`-Transient in
+  eigener Cgroup) — nur auf Clones mit dem Opt-in-Symlink `.git/opencode`;
+  full-sync setzt deshalb `OC_NO_SERVICE_RESTART=1` und restartet in seinen
+  eigenen Host-Steps. Ein `daemon-reload` allein aktiviert
   die geänderte Unit **nicht** — sie gilt erst nach dem nächsten Restart.
 - **`opencode serve` (ohne `--service`)** lauscht zwar mit Port/Passwort aus
   `~/.config/opencode/service.json`, registriert sich aber **nicht** in

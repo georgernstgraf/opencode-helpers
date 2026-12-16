@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 #
-# git post-merge hook - thin wrapper around hooks/sync-units.sh.
+# git post-merge hook - unit sync + delayed restart scheduling after a pull
+# that brought commits in (git runs this hook only when a merge actually
+# happened, so an "Already up to date" pull never reaches it).
 #
-# Active when the clone sets `git config core.hooksPath hooks`. Runs after a
-# merge / `git pull`; it syncs the unit templates from
-# dotfiles/systemd/user/ into ~/.config/systemd/user/ and runs
-# `systemctl --user daemon-reload`. It never starts or restarts a service.
-# See hooks/sync-units.sh for the guards and the OC_NO_UNIT_SYNC opt-out.
+# Step 1 is hooks/sync-units.sh: copy changed unit templates,
+# `systemctl --user daemon-reload` - it never restarts a service of its own.
+# Step 2 schedules the delayed opencode service restart via
+# hooks/schedule-restart.sh - detached, delayed, opt-in per clone via a
+# `.git/opencode` symlink - see there for the guards and the activation.
 
 set -u
+
 here="$(cd "$(dirname "$0")" && pwd)" || exit 0
-exec "$here/sync-units.sh" post-merge "$@"
+[ -x "$here/sync-units.sh" ] && "$here/sync-units.sh" post-merge "$@"
+[ -x "$here/schedule-restart.sh" ] && exec "$here/schedule-restart.sh" post-merge
+exit 0
