@@ -5,12 +5,17 @@
 # Shared logic of hooks/pre-push (after a push) and hooks/post-merge (after
 # a pull that brought commits in). The caller passes its label for the
 # notices. Scheduling is detached and delayed ON PURPOSE: systemd-run --user
-# puts the restart into its own transient unit (oc-post-push), outside
-# opencode.service's cgroup, 10s out - whatever ran the git command (push
-# transfer, pull checkout) finishes first, then the session that ran it
-# dies. A restart tears down the invoking agent session
-# (docs/ai/PITFALLS.md); making the freshly pulled/pushed helpers and the
-# ExecStartPre binary upgrade effective is the point.
+# puts the restart into its own transient unit (oc-sched-restart), outside
+# opencode.service's cgroup, 1h out (Georg, #169: "unconditional 1h nach
+# dem pull - dann wird nix unterbrochen"). Whatever ran the git command and
+# the session around it keep working; an hour later the restart lands -
+# fresh helpers effective, ExecStartPre has fetched the binary upgrade. A
+# restart tears down the invoking agent session (docs/ai/PITFALLS.md), but
+# by then the triggering command is long done.
+#
+# The transient is volatile: a reboot inside the window makes the restart
+# moot - after a reboot the enabled unit starts fresh anyway, so the missed
+# timer costs nothing.
 #
 # Activation: a `.git/opencode` symlink pointing at the opencode binary.
 # This clone restarts only when that symlink exists - every other clone
@@ -29,7 +34,7 @@
 #     installed, no user bus, no systemd-run -> one WARN line, exit 0.
 #
 # Bursts coalesce: repeated calls within the window reuse the fixed
-# transient name oc-post-push; `systemctl --user reset-failed` clears a
+# transient name oc-sched-restart; `systemctl --user reset-failed` clears a
 # leftover failed unit first so the name stays reusable.
 #
 # Usage: schedule-restart.sh [pre-push|post-merge]  (label for the notices)
@@ -81,15 +86,15 @@ if ! have systemd-run; then
 fi
 
 if have systemctl; then
-    systemctl --user reset-failed oc-post-push >/dev/null 2>&1 || true
+    systemctl --user reset-failed oc-sched-restart >/dev/null 2>&1 || true
 fi
 
-if systemd-run --user --unit=oc-post-push --on-active=10s \
+if systemd-run --user --unit=oc-sched-restart --on-active=1h \
     --description="opencode-helpers scheduled restart ($HOOK)" \
     "$bin" service restart >/dev/null 2>&1; then
-    say "$HOOK: scheduled: opencode service restart in 10s (oc-post-push)"
+    say "$HOOK: scheduled: opencode service restart in 1h (oc-sched-restart)"
 else
-    say "$HOOK: restart already pending (oc-post-push exists)"
+    say "$HOOK: restart already pending (oc-sched-restart exists)"
 fi
 
 exit 0

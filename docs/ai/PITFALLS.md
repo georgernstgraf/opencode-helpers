@@ -164,8 +164,8 @@ Do not "fix" the tests for this; export the identity variables for the run.
   „`systemctl --user restart opencode.service` ends the opencode session"
   oben) und einen Hintergrund-Pull zur Gefahr machen. Seit #168 plant
   `hooks/post-merge` nach dem Sync zusätzlich den Restart **entkoppelt und
-  10s verzögert** (`hooks/schedule-restart.sh`, `systemd-run`-Transient in
-  eigener Cgroup) — nur auf Clones mit dem Opt-in-Symlink `.git/opencode`;
+  1h verzögert** (`hooks/schedule-restart.sh`, `systemd-run`-Transient in
+  eigener Cgroup, seit #169 `--on-active=1h` — nichts Aktives wird unterbrochen) — nur auf Clones mit dem Opt-in-Symlink `.git/opencode`;
   full-sync setzt deshalb `OC_NO_SERVICE_RESTART=1` und restartet in seinen
   eigenen Host-Steps. Ein `daemon-reload` allein aktiviert
   die geänderte Unit **nicht** — sie gilt erst nach dem nächsten Restart.

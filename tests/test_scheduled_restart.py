@@ -242,11 +242,11 @@ class ScheduledRestartTest(unittest.TestCase):
         self.assertEqual(len(self.schedules()), 1, self.calls())
         call = self.schedules()[0]
         self.assertIn("--user", call)
-        self.assertIn("--unit=oc-post-push", call)
-        self.assertIn("--on-active=10s", call)
+        self.assertIn("--unit=oc-sched-restart", call)
+        self.assertIn("--on-active=1h", call)
         self.assertIn(self.opencode_stub, call)
         self.assertTrue(call.endswith(" service restart"), call)
-        self.assertIn("systemctl --user reset-failed oc-post-push",
+        self.assertIn("systemctl --user reset-failed oc-sched-restart",
                       self.calls())
         self.assertIn("pre-push: scheduled", result.stderr)
 
@@ -270,7 +270,7 @@ class ScheduledRestartTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.schedules()), 1, self.calls())
         call = self.schedules()[0]
-        self.assertIn("--unit=oc-post-push", call)
+        self.assertIn("--unit=oc-sched-restart", call)
         self.assertTrue(call.endswith(" service restart"), call)
         self.assertIn("post-merge: scheduled", result.stderr)
 
@@ -406,7 +406,7 @@ class ScheduledRestartHooksPathTest(unittest.TestCase):
             calls = [line.strip() for line in fh if line.strip()]
         scheduled = [c for c in calls if c.startswith("systemd-run ")]
         self.assertEqual(len(scheduled), 1, calls)
-        self.assertIn("--unit=oc-post-push", scheduled[0])
+        self.assertIn("--unit=oc-sched-restart", scheduled[0])
         self.assertTrue(scheduled[0].endswith(" service restart"),
                         scheduled[0])
 
