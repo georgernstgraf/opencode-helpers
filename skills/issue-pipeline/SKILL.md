@@ -45,16 +45,67 @@ user must never have to guess which model is working; a substitute model
 (phase 2) is named the same way. The frontmatter stays the single source of
 truth — no skill text repeats the pin.
 
-Sessions follow the same split: the planner and the worker keep ONE session
-across all rounds — their context compounds. The reviewer runs TWO sessions
-per pipeline: **session A** starts at the Frage-Sieb (phase 1) and continues
-through the whole plan-review loop; **session B** starts FRESH at the
-code-review loop and continues across its rounds. Its independence lives in
-the context it does not share: neither reviewer session ever sees the
-planner's or worker's context, and session B never inherits session A's
-plan-review deliberations. Within a loop the reviewer remembers only its own
-objections — a delta brief re-verifies them against the current repository
-state (see `agents/issue-reviewer.md`, "Folgerunden").
+## Sessions — reuse, rotation and recording
+
+Subagents run in child sessions and can be continued by passing their session
+ID to the `subagent` tool (`sessionID`, plus `agent` when the role changes —
+for example the worker continues the planner session with
+`agent="issue-worker"`). The orchestrator records every role's session ID in
+the pipeline state and checks its context fill before each dispatch. The four
+state roles are `planner`, `reviewer_a`, `reviewer_b` and `worker`:
+
+```bash
+$STATE session $TARGET --role planner --id ses_...
+$STATE show $TARGET   # prints the sessions map
+```
+
+Default split: the planner and the worker keep one session across rounds —
+their context compounds. The reviewer starts **session A** at the Frage-Sieb
+(phase 1) and continues it through the plan-review loop; **session B** is
+fresh for the code-review loop (see the Reviewer-B rule below for its one
+exception). Reviewer independence lives in the context it does not share:
+neither reviewer session ever sees the planner's or worker's context. Within a
+loop the reviewer remembers only its own objections — a delta brief
+re-verifies them against the current repository state (see
+`agents/issue-reviewer.md`, "Folgerunden").
+
+**Session reuse limits (the policy; the MCP `sessions` tools report data only):**
+
+| Role | Reuse only while |
+| --- | --- |
+| Planner (existing session) | `context.percent <= 30` |
+| Worker at phase-3 start | Planner session if `context.percent < 15`; otherwise a fresh worker session |
+| Worker (later rounds) | `context.percent <= 30` |
+| Reviewer A (Frage-Sieb + plan review) | `context.percent <= 30` |
+| Reviewer B (code review) | Reviewer-A session if `context.percent < 15`; otherwise a fresh session B; later rounds `context.percent <= 30` |
+
+- Read the numbers with the `sessions` MCP: `sessions.status` for a known
+  session ID (Code Mode `tools.sessions.status`), `sessions.list` /
+  `sessions.find` to rediscover a session after a resume (`agent`,
+  `directory`, `title_contains`, `parent_id`, `exclude`). The MCP returns
+  `context.tokens`, `context.limit`, `context.percent`, `context.headroom`
+  plus cumulative cost/tokens and **no verdict** — compare `context.percent`
+  yourself.
+- Before dispatching a role: load its ID from `$STATE show $TARGET`. If an ID
+  exists, check it with `sessions.status`: reuse only when the rule above
+  allows it and `state` is `idle`; continue it with
+  `subagent(sessionID=..., agent=...)`. Otherwise dispatch fresh with the
+  role's full brief and record the returned session ID immediately with
+  `$STATE session $TARGET --role ... --id ...`.
+- Missing ID after a resume: `sessions.find` with the role's agent, the
+  repository directory and `#<N>` in `title_contains` (dispatch descriptions
+  carry the issue number). Reuse the newest idle candidate that satisfies the
+  rule; otherwise start fresh.
+- **Cost guard for rotation:** rotate only at a phase or round boundary, never
+  mid-step, and not when only a small remainder of the phase or round budget
+  is left (for example the final review round before close) — a fresh session
+  re-pays onboarding input and thinking tokens. On rotation use the full brief
+  plus pointers to the plan file, verdict files and state, as in the phase
+  fallbacks below.
+- Dispatch descriptions standardize on the role and issue, e.g.
+  `Plan Issue #<N>`, `Frage-Sieb Issue #<N>`, `Plan-Review Issue #<N>`,
+  `Implement Issue #<N>`, `Code-Review Issue #<N>` so `title_contains` can
+  rediscover them.
 
 ## Non-default behaviors
 
@@ -126,6 +177,8 @@ subsequent brief; phase 5 hands them to `knowledge-persistence` for the
 Dispatch the **planner** with a brief that carries only what it cannot look up:
 the issue number, the repository path, the plan file path, and the repo's
 knowledge entry point (`docs/ai/index.md` or the order in its `AGENTS.md`).
+Record the returned session ID as `planner` (`$STATE session $TARGET --role
+planner --id <ID>`).
 
 The planner reads the onboarding files, the issue and the code, writes the
 plan file and reports: the files it read (one line each — the reviewer checks
@@ -148,9 +201,11 @@ closures together with the plan.
   `$STATE enter $TARGET --phase plan_review`). Dropped questions appear in the user
   round as one transparency line each ("already settled — applying X
   (source: …)"), overridable by typing a custom answer. Keep this reviewer
-  session: it is session A and continues into the plan-review loop (phase 2),
-  whose first round then skips its cold read — the issue and onboarding files
-  are already in context, along with the sieve's evidence trail.
+  session: record it as `reviewer_a` (`$STATE session $TARGET --role
+  reviewer_a --id <ID>`); it is session A and continues into the plan-review
+  loop (phase 2), whose first round then skips its cold read — the issue and
+  onboarding files are already in context, along with the sieve's evidence
+  trail.
 - **Question round (only when questions survive).** When the sieve leaves at
   least one `owner-decision` question, ask them all in one round (`question`
   tool) and append, as the last question of the same round, the ride-on
@@ -182,11 +237,13 @@ closures together with the plan.
 
 ## Phase 2 — Plan review (autonomous loop)
 
-Continue **session A** (the Frage-Sieb session) with the plan-review brief:
-the issue number and the plan file path. If session A is gone — the
-orchestrator session was lost and resumed — dispatch a fresh reviewer
-session with the full brief and point it at the prior verdict files in the
-working directory. The reviewer reads the repository itself — verifying each
+Continue **session A** (`reviewer_a`) with the plan-review brief: the issue
+number and the plan file path. Before dispatching, check its fill as described
+in "Sessions": reuse it while the rule allows, otherwise dispatch a fresh
+reviewer session (replace `reviewer_a` in the state) with the full brief and
+point it at the prior verdict files in the working directory. If session A is
+gone — the orchestrator session was lost and resumed — try `sessions.find` for
+a reusable `reviewer_a` before starting fresh. The reviewer reads the repository itself — verifying each
 superseded-ticket claim against
 the actual issue; a wrong claim is blocking — and answers with a verdict in
 this exact shape:
@@ -236,6 +293,11 @@ Before the worker starts, record the base commit of the diff:
 $STATE base $TARGET --sha "$(git rev-parse HEAD)"
 ```
 
+Dispatch the worker per the reuse limits: if the planner session is idle and
+its fill is `< 15 %`, continue it with `agent="issue-worker"` and record the
+same ID as `worker`; otherwise start a fresh worker session and record it as
+`worker`.
+
 Only once the worker has reported, open the code review loop with
 `$STATE enter $TARGET --phase code_review` (refused without the base commit; a
 mis-sequenced enter is corrected with `$STATE phase $TARGET --set implementation`).
@@ -253,10 +315,12 @@ missing dependency) comes back as the report and goes to the user.
 
 ## Phase 4 — Code review (autonomous loop)
 
-Once the code review loop is open, dispatch the **reviewer** as a FRESH
-session (session B — it must not inherit session A's plan-review
-deliberations) with the issue number, the plan file and the
-diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`). It
+Once the code review loop is open, dispatch the **reviewer** as session B: if
+the `reviewer_a` session is idle and its fill is `< 15 %`, continue it;
+otherwise start a FRESH session B (it must not inherit session A's plan-review
+deliberations unless the 15 % rule explicitly reuses A). Record the resulting
+session as `reviewer_b`. Use the issue number, the plan file and the diff
+range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`). It
 checks test quality (forced execution, not a cached green), unnecessary
 complexity, and conformance to the plan's checklist. The reviewer is
 read-only by design: it reads tests and artifacts but runs no build.

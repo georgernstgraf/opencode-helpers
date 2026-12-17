@@ -16,6 +16,8 @@ the single existing state file is used as a fallback:
   init   --repo O/R --issue N    create the state file (idempotent)
   show                           print the state as JSON
   comment --id ID                record the plan comment id
+  session --role R --id SES      record a subagent session ID for role R
+                                 (planner, reviewer_a, reviewer_b, worker)
   enter  --phase P               open a loop (plan_review, code_review)
   base   --sha SHA               record the pre-implementation commit
   verdict --phase P --file F     register a reviewer verdict (JSON) for loop
@@ -46,6 +48,7 @@ PHASES = ["planning", "plan_review", "implementation", "code_review", "closing"]
 LOOP_PHASES = ("plan_review", "code_review")
 NEXT_AFTER = {"plan_review": "implementation", "code_review": "closing"}
 VERDICT_KEYS = ("verdict", "blocking", "non_blocking")
+SESSION_ROLES = ("planner", "reviewer_a", "reviewer_b", "worker")
 
 
 def user_name():
@@ -139,6 +142,7 @@ def cmd_init(args):
         "budget": {p: MAX_ROUNDS for p in LOOP_PHASES},
         "base": None,
         "comment": None,
+        "sessions": {},
     }
     store(args, state)
     print("NEW planning")
@@ -178,6 +182,20 @@ def cmd_comment(args):
     state["comment"] = args.id
     store(args, state)
     print("COMMENT {}".format(args.id))
+
+
+def cmd_session(args):
+    """Record (or replace) the subagent session ID for one pipeline role."""
+    state = load(args)
+    if args.role not in SESSION_ROLES:
+        sys.exit(2)
+    session_id = (args.id or "").strip()
+    if not session_id.startswith("ses_"):
+        sys.exit("session id must start with `ses_`: {}".format(args.id))
+    sessions = state.setdefault("sessions", {})
+    sessions[args.role] = session_id
+    store(args, state)
+    print("SESSION {}={}".format(args.role, session_id))
 
 
 def parse_verdict(text):
@@ -306,6 +324,12 @@ def main(argv=None):
     add_state_selector(comment)
     comment.add_argument("--id", required=True)
     comment.set_defaults(func=cmd_comment)
+
+    session = sub.add_parser("session")
+    add_state_selector(session)
+    session.add_argument("--role", required=True, choices=list(SESSION_ROLES))
+    session.add_argument("--id", required=True, dest="id")
+    session.set_defaults(func=cmd_session)
 
     verdict = sub.add_parser("verdict")
     add_state_selector(verdict)

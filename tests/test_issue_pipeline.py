@@ -317,6 +317,7 @@ class PipelineStateTest(unittest.TestCase):
         calls = [
             ("show",),
             ("comment", "--id", "42"),
+            ("session", "--role", "planner", "--id", "ses_a"),
             ("enter", "--phase", "plan_review"),
             ("base", "--sha", "abc123"),
             ("verdict", "--phase", "plan_review", "--file", verdict),
@@ -327,6 +328,23 @@ class PipelineStateTest(unittest.TestCase):
         for call in calls:
             result = self.state(call[0], *selector, *call[1:])
             self.assertNotIn("unrecognized arguments", result.stderr, call)
+
+    def test_session_ids_are_recorded_per_role_and_can_be_replaced(self):
+        self.init()
+        self.assertEqual(
+            self.state("session", "--role", "planner", "--id", "ses_a").stdout.strip(),
+            "SESSION planner=ses_a",
+        )
+        self.assertEqual(
+            self.state("session", "--role", "planner", "--id", "ses_b").stdout.strip(),
+            "SESSION planner=ses_b",
+        )
+        self.state("session", "--role", "reviewer_a", "--id", "ses_c")
+        sessions = json.loads(self.state("show").stdout)["sessions"]
+        self.assertEqual(sessions, {"planner": "ses_b", "reviewer_a": "ses_c"})
+        for role, session_id in (("unknown", "ses_x"), ("planner", "not-a-session")):
+            result = self.state("session", "--role", role, "--id", session_id)
+            self.assertNotEqual(result.returncode, 0)
 
     def test_state_file_lives_outside_the_repository(self):
         self.init()

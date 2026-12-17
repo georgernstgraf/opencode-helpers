@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""OpenCode sessions MCP stdio server (read-only telemetry).
+
+Exposes three tools so an orchestrator (for example the issue pipeline) can
+decide whether to reuse an existing subagent session or start a fresh one:
+
+  status  one session: context fill, last-step tokens/cost, cumulative usage
+  list    filtered sessions with the same metrics
+  find    filtered candidates for rediscovery (requires at least one filter)
+
+No thresholds and no reuse verdicts live here: the tools report data only.
+The caller owns the policy.
+
+Transport: newline-delimited JSON-RPC over stdin/stdout (stdio), MCP version
+2024-11-05, zero external dependencies (Python 3 stdlib only). The server
+talks to the local OpenCode v2 API using `~/.local/state/opencode/service.json`
+(override with OPENCODE_SERVICE_FILE; OPENCODE_PASSWORD overrides the stored
+password).
+"""
+
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+PROTOCOL_VERSION = "2024-11-05"
+SERVER_NAME = "sessions"
+SERVER_VERSION = "1.0.0"
+
+DEFAULT_SERVICE_FILE = os.path.expanduser("~/.local/state/opencode/service.json")
+HTTP_TIMEOUT = 15
+
+DEFAULT_LIMIT = 10
+MAX_LIMIT = 50
+SESSION_FETCH_LIMIT = 200
+RECENT_MESSAGES = 5
+
+STATUS_TOOL = {
+    "name": "status",
+    "description": (
+        "Read-only context and usage telemetry for one OpenCode session. "
+        "Returns the session's agent/model/location/state and the context fill "
+        "of its latest finished assistant step: context.tokens (input + "
+        "cache.read + cache.write + output), context.limit (model window), "
+        "context.percent, context.headroom. Also returns the last step's "
+        "token/cost breakdown and the session's cumulative tokens and cost. "
+        "No judgement and no threshold are applied. Returns found:false when "
+        "the session does not exist. In Code Mode: tools.sessions.status."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "session_id": {
+                "type": "string",
+                "description": "Session ID, e.g. ses_...",
+            }
+        },
+        "required": ["session_id"],
+    },
+}
+
+LIST_TOOL = {
+    "name": "list",
+    "description": (
+        "List OpenCode sessions with context-fill and cost telemetry. Optional "
+        "filters: agent (exact), directory (exact or parent directory), "
+        "title_contains (case-insensitive substring), parent_id, exclude (ids "
+        "to omit), limit (1-50, default 10). Newest updated first. Each item "
+        "has the same fields as the status tool. No thresholds or reuse "
+        "verdicts. In Code Mode: tools.sessions.list."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "Agent name, e.g. issue-planner."},
+            "directory": {"type": "string", "description": "Session directory (exact or parent)."},
+            "title_contains": {"type": "string", "description": "Case-insensitive title substring."},
+            "parent_id": {"type": "string", "description": "Parent session ID."},
+            "exclude": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Session IDs to omit.",
+            },
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_LIMIT,
+                "default": DEFAULT_LIMIT,
+            },
+        },
+    },
+}
+
+FIND_TOOL = {
+    "name": "find",
+    "description": (
+        "Find existing OpenCode sessions to reuse after a resume or a lost "
+        "session ID. Same filters and telemetry as list, but requires at least "
+        "one of agent/directory/title_contains/parent_id and supports exclude "
+        "so dead or too-full sessions can be skipped. Candidates are returned "
+        "newest updated first with state (active/idle); the caller decides "
+        "which one is reusable. In Code Mode: tools.sessions.find."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "Agent name, e.g. issue-reviewer."},
+            "directory": {"type": "string", "description": "Session directory (exact or parent)."},
+            "title_contains": {"type": "string", "description": "Case-insensitive title substring."},
+            "parent_id": {"type": "string", "description": "Parent session ID."},
+            "exclude": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Session IDs to omit.",
+            },
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": MAX_LIMIT,
+                "default": DEFAULT_LIMIT,
+            },
+        },
+    },
+}
+
+
+class NotFound(Exception):
+    """The OpenCode API returned 404 for a requested resource."""
+
+
+class Api:
+    """Minimal authenticated JSON GET client for the local OpenCode server."""
+
+    def __init__(self, base_url, password):
+        self.base_url = base_url
+        self.password = password
+
+    def get(self, path):
+        headers = {"Accept": "application/json"}
+        if self.password:
+            token = base64.b64encode(
+                ("opencode:{}".format(self.password)).encode("utf-8")
+            ).decode("ascii")
+            headers["Authorization"] = "Basic {}".format(token)
+        request = urllib.request.Request(self.base_url + path, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                raise NotFound(path)
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", "replace")[:300]
+            except Exception:  # noqa: BLE001 - best-effort error detail
+                pass
+            raise RuntimeError(
+                "OpenCode API {} failed: HTTP {}{}".format(
+                    path, exc.code, " — " + detail if detail else ""
+                )
+            )
+        except urllib.error.URLError as exc:
+            raise RuntimeError(
+                "OpenCode server unreachable at {}: {}".format(
+                    self.base_url, getattr(exc, "reason", exc)
+                )
+            )
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise RuntimeError(
+                "OpenCode API {} returned invalid JSON: {}".format(path, exc)
+            )
+        if isinstance(payload, dict) and "data" in payload:
+            return payload["data"]
+        return payload
+
+
+def service_config():
+    """Discover the local server URL/password without storing secrets here."""
+    path = os.environ.get("OPENCODE_SERVICE_FILE") or DEFAULT_SERVICE_FILE
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except OSError as exc:
+        raise RuntimeError(
+            "cannot read OpenCode service file {}: {}".format(path, exc)
+        )
+    except ValueError as exc:
+        raise RuntimeError(
+            "OpenCode service file {} is not valid JSON: {}".format(path, exc)
+        )
+    if not isinstance(data, dict):
+        raise RuntimeError("OpenCode service file {} is not an object".format(path))
+    url = data.get("url")
+    if not url:
+        host = data.get("hostname") or "127.0.0.1"
+        port = data.get("port") or 4096
+        url = "http://{}:{}".format(host, port)
+    url = str(url).rstrip("/")
+    parts = urllib.parse.urlsplit(url)
+    if parts.hostname in ("0.0.0.0", "::", "::0"):
+        netloc = "127.0.0.1"
+        if parts.port:
+            netloc += ":{}".format(parts.port)
+        url = urllib.parse.urlunsplit(
+            (parts.scheme or "http", netloc, parts.path, parts.query, "")
+        )
+    password = os.environ.get("OPENCODE_PASSWORD") or data.get("password") or ""
+    return url, str(password)
+
+
+def api_client():
+    base_url, password = service_config()
+    return Api(base_url, password)
+
+
+_MODEL_LIMITS = None
+
+
+def model_limits(api):
+    """Cached map of model context limits from /api/model."""
+    global _MODEL_LIMITS
+    if _MODEL_LIMITS is not None:
+        return _MODEL_LIMITS
+    limits = {}
+    by_id = {}
+    try:
+        models = api.get("/api/model")
+    except NotFound:
+        models = []
+    if isinstance(models, dict):
+        models = models.get("models") or models.get("data") or []
+    if isinstance(models, list):
+        for model in models:
+            if not isinstance(model, dict):
+                continue
+            limit = model.get("limit")
+            context = None
+            if isinstance(limit, dict):
+                context = limit.get("context")
+            elif isinstance(limit, (int, float)):
+                context = limit
+            if not isinstance(context, (int, float)) or context <= 0:
+                continue
+            model_id = model.get("id")
+            provider = model.get("providerID") or model.get("provider")
+            if model_id:
+                limits[(provider, model_id)] = int(context)
+                by_id.setdefault(model_id, []).append(int(context))
+    for model_id, values in by_id.items():
+        unique = sorted(set(values))
+        if len(unique) == 1:
+            limits.setdefault((None, model_id), unique[0])
+            limits.setdefault(model_id, unique[0])
+    _MODEL_LIMITS = limits
+    return limits
+
+
+def lookup_limit(limits, model):
+    if not isinstance(model, dict):
+        return None
+    model_id = model.get("id")
+    provider = model.get("providerID") or model.get("provider")
+    value = limits.get((provider, model_id))
+    if value is None:
+        value = limits.get(model_id)
+    return value
+
+
+def fetch_active(api):
+    try:
+        data = api.get("/api/session/active")
+    except NotFound:
+        return set()
+    if isinstance(data, dict):
+        return set(data.keys())
+    if isinstance(data, list):
+        ids = set()
+        for item in data:
+            if isinstance(item, dict) and item.get("id"):
+                ids.add(item["id"])
+            elif isinstance(item, str):
+                ids.add(item)
+        return ids
+    return set()
+
+
+def fetch_sessions(api):
+    data = api.get("/api/session?limit={}".format(SESSION_FETCH_LIMIT))
+    if isinstance(data, dict):
+        data = data.get("sessions") or data.get("items") or []
+    if not isinstance(data, list):
+        return []
+    sessions = [s for s in data if isinstance(s, dict) and s.get("id")]
+    sessions.sort(key=lambda s: (s.get("time") or {}).get("updated") or 0, reverse=True)
+    return sessions
+
+
+def fetch_session(api, session_id):
+    try:
+        data = api.get("/api/session/{}".format(urllib.parse.quote(session_id, safe="")))
+    except NotFound:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def latest_step(api, session_id):
+    """Latest finished assistant step (the one carrying token usage)."""
+    path = "/api/session/{}/message?limit={}&order=desc".format(
+        urllib.parse.quote(session_id, safe=""), RECENT_MESSAGES
+    )
+    try:
+        messages = api.get(path)
+    except NotFound:
+        return None
+    if isinstance(messages, dict):
+        messages = messages.get("messages") or messages.get("items") or []
+    if not isinstance(messages, list):
+        return None
+    for message in messages:
+        if (
+            isinstance(message, dict)
+            and message.get("type") == "assistant"
+            and isinstance(message.get("tokens"), dict)
+        ):
+            return message
+    return None
+
+
+def _int(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def build_status(session, active, limits, step):
+    session_id = session.get("id")
+    model = session.get("model") if isinstance(session.get("model"), dict) else {}
+    tokens = step.get("tokens") if isinstance(step, dict) and isinstance(step.get("tokens"), dict) else {}
+    cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
+    tokens_in = _int(tokens.get("input"))
+    cache_read = _int(cache.get("read"))
+    cache_write = _int(cache.get("write"))
+    output = _int(tokens.get("output"))
+    reasoning = _int(tokens.get("reasoning"))
+    prompt_tokens = tokens_in + cache_read + cache_write
+    used = prompt_tokens + output
+    limit = lookup_limit(limits, model)
+    percent = round(used * 100.0 / limit, 1) if limit else None
+    headroom = max(limit - used, 0) if limit else None
+
+    cumulative_tokens = session.get("tokens")
+    if not isinstance(cumulative_tokens, dict):
+        cumulative_tokens = {}
+    cum_cache = cumulative_tokens.get("cache")
+    if not isinstance(cum_cache, dict):
+        cum_cache = {}
+
+    last_step = None
+    if isinstance(step, dict):
+        last_step = {
+            "input": tokens_in,
+            "output": output,
+            "reasoning": reasoning,
+            "cache": {"read": cache_read, "write": cache_write},
+            "cost": step.get("cost"),
+        }
+
+    return {
+        "found": True,
+        "id": session_id,
+        "title": session.get("title"),
+        "agent": session.get("agent"),
+        "model": {
+            "provider": model.get("providerID") or model.get("provider"),
+            "id": model.get("id"),
+            "variant": model.get("variant"),
+        },
+        "directory": (session.get("location") or {}).get("directory"),
+        "parent_id": session.get("parentID"),
+        "state": "active" if session_id in active else "idle",
+        "outcome": session.get("outcome"),
+        "updated_ms": (session.get("time") or {}).get("updated"),
+        "context": {
+            "tokens": used,
+            "prompt_tokens": prompt_tokens,
+            "limit": limit,
+            "percent": percent,
+            "headroom": headroom,
+        },
+        "last_step": last_step,
+        "cumulative": {
+            "cost": session.get("cost"),
+            "tokens": {
+                "input": _int(cumulative_tokens.get("input")),
+                "output": _int(cumulative_tokens.get("output")),
+                "reasoning": _int(cumulative_tokens.get("reasoning")),
+                "cache": {
+                    "read": _int(cum_cache.get("read")),
+                    "write": _int(cum_cache.get("write")),
+                },
+            },
+        },
+    }
+
+
+def _limit_argument(args):
+    try:
+        limit = int(args.get("limit") or DEFAULT_LIMIT)
+    except (TypeError, ValueError):
+        limit = DEFAULT_LIMIT
+    return max(1, min(MAX_LIMIT, limit))
+
+
+def _exclude_argument(args):
+    raw = args.get("exclude")
+    if not raw:
+        return set()
+    if isinstance(raw, str):
+        return {part.strip() for part in raw.split(",") if part.strip()}
+    if isinstance(raw, list):
+        return {str(part) for part in raw if part is not None and str(part)}
+    return set()
+
+
+def _norm_dir(value):
+    return str(value or "").replace("\\", "/").rstrip("/")
+
+
+def _matches(session, args, excluded):
+    if session.get("id") in excluded:
+        return False
+    agent = args.get("agent")
+    if agent and session.get("agent") != agent:
+        return False
+    parent_id = args.get("parent_id")
+    if parent_id and session.get("parentID") != parent_id:
+        return False
+    directory = args.get("directory")
+    if directory:
+        actual = _norm_dir((session.get("location") or {}).get("directory"))
+        wanted = _norm_dir(directory)
+        if actual != wanted and not actual.startswith(wanted + "/"):
+            return False
+    title_contains = args.get("title_contains")
+    if title_contains:
+        title = str(session.get("title") or "").lower()
+        if str(title_contains).lower() not in title:
+            return False
+    return True
+
+
+def _collect(api, args):
+    limit = _limit_argument(args)
+    excluded = _exclude_argument(args)
+    matched = [s for s in fetch_sessions(api) if _matches(s, args, excluded)]
+    candidates = matched[:limit]
+    result = []
+    if candidates:
+        active = fetch_active(api)
+        limits = model_limits(api)
+        for session in candidates:
+            step = latest_step(api, session["id"])
+            result.append(build_status(session, active, limits, step))
+    return result, len(matched), limit
+
+
+def run_status(args):
+    session_id = str(args.get("session_id") or "").strip()
+    if not session_id:
+        raise ValueError("Missing required argument 'session_id'.")
+    api = api_client()
+    session = fetch_session(api, session_id)
+    if session is None:
+        return {"found": False, "session_id": session_id}
+    active = fetch_active(api)
+    limits = model_limits(api)
+    step = latest_step(api, session_id)
+    return build_status(session, active, limits, step)
+
+
+def run_list(args):
+    api = api_client()
+    sessions, total, limit = _collect(api, args)
+    return {"sessions": sessions, "total_matches": total, "limit": limit}
+
+
+def run_find(args):
+    selectors = ("agent", "directory", "title_contains", "parent_id")
+    if not any(str(args.get(key) or "").strip() for key in selectors):
+        raise ValueError(
+            "find requires at least one of agent, directory, title_contains or parent_id"
+        )
+    api = api_client()
+    candidates, total, limit = _collect(api, args)
+    return {"candidates": candidates, "total_matches": total, "limit": limit}
+
+
+# --------------------------------------------------------------------------
+# MCP plumbing
+# --------------------------------------------------------------------------
+
+
+def send(message):
+    sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def result(msg_id, payload):
+    send({"jsonrpc": "2.0", "id": msg_id, "result": payload})
+
+
+def error(msg_id, code, message, data=None):
+    err = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    send({"jsonrpc": "2.0", "id": msg_id, "error": err})
+
+
+def handle_initialize(msg_id, params):
+    result(
+        msg_id,
+        {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+        },
+    )
+
+
+def handle_tools_list(msg_id, params):
+    result(msg_id, {"tools": [STATUS_TOOL, LIST_TOOL, FIND_TOOL]})
+
+
+def handle_tools_call(msg_id, params):
+    name = params.get("name")
+    args = params.get("arguments") or {}
+    handlers = {"status": run_status, "list": run_list, "find": run_find}
+    if name not in handlers:
+        error(msg_id, -32601, "Unknown tool: {}".format(name))
+        return
+    try:
+        payload = handlers[name](args)
+    except ValueError as exc:
+        error(msg_id, -32602, str(exc))
+        return
+    except Exception as exc:  # noqa: BLE001 - last-resort guard on the wire
+        error(msg_id, -32603, str(exc))
+        return
+    result(
+        msg_id,
+        {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]},
+    )
+
+
+METHODS = {
+    "initialize": handle_initialize,
+    "tools/list": handle_tools_list,
+    "tools/call": handle_tools_call,
+}
+
+
+def dispatch(line):
+    try:
+        msg = json.loads(line)
+    except json.JSONDecodeError:
+        return
+    if not isinstance(msg, dict):
+        return
+    msg_id = msg.get("id")
+    method = msg.get("method")
+    if msg_id is None:
+        return
+    if method not in METHODS:
+        error(msg_id, -32601, "Method not found: {}".format(method))
+        return
+    try:
+        METHODS[method](msg_id, msg.get("params") or {})
+    except Exception as exc:  # noqa: BLE001 - last-resort guard on the wire
+        error(msg_id, -32603, "Internal error: {}".format(exc))
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        dispatch(line)
+
+
+if __name__ == "__main__":
+    main()

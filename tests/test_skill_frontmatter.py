@@ -25,6 +25,7 @@ HIDDEN_SKILLS = {
     "handoff",
     "protokoll",
     "searxng",
+    "session-context",
     "teach",
     "to-questionnaire",
     "wait-what",
