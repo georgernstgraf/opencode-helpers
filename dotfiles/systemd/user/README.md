@@ -38,7 +38,14 @@ systemctl --user daemon-reload
 systemctl --user enable --now opencode.service oc-tg-bot-<HOST>.service
 # 5. Künftige Vorlagen-Änderungen automatisch nachziehen (einmalig)
 git config core.hooksPath hooks
+# 6. Optional: verzögerten Restart nach Push/Pull aktivieren (clone-lokal)
+ln -s "$HOME/.opencode/bin/opencode" .git/opencode
 ```
+
+Schritt 5 und 6 sind **clone-lokaler Zustand** unter `.git/` (nicht
+versioniert, weder in git noch im SVN) — nach einem Neuklonen müssen beide
+von Hand neu gesetzt werden. Ohne den Symlink aus Schritt 6 bleiben
+`hooks/pre-push` und `hooks/post-merge` still inaktiv (gewollt).
 
 - **Aktualisierung statt Neukopie**: ab Schritt 5 hält der post-pull-Hook die
   bereits installierten Units aktuell (siehe oben). Er startet nichts; ein
