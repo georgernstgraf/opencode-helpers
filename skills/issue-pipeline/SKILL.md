@@ -4,7 +4,7 @@ description: >-
   Run one GitHub issue through the full pipeline: a flash agent plans it with
   the user, an independent reviewer verifies the plan, a flash agent implements
   it, the reviewer checks the result, and the issue is closed — autonomous from
-  the approved plan to the close. Use when the user runs `/issue <N>` or says
+  the settled plan to the close. Use when the user runs `/issue <N>` or says
   "issue pipeline", "run the pipeline for issue N", or wants a ticket done
   away from keyboard. Do not use for multi-issue coordination (orchestration),
   for a single focused change, or in read-only grading skills and student
@@ -58,8 +58,10 @@ state (see `agents/issue-reviewer.md`, "Folgerunden").
 
 ## Non-default behaviors
 
-1. **User interaction happens in phase 1 only.** From the approved plan to the
-   close the pipeline runs without asking. The only exits are an escalation
+1. **User interaction happens in phase 1 only.** From the settled plan to the
+   close the pipeline runs without asking. The only user round is the sieved
+   questions plus the ride-on choice (default: ride on); with no surviving
+   questions the pipeline rides on silently. The only exits are an escalation
    (round cap, fundamental blocker) and a close that needs the user. A loop
    that stops shrinking its blocking count escalates before its cap; a visibly
    converging loop may use its full budget.
@@ -149,19 +151,34 @@ closures together with the plan.
   session: it is session A and continues into the plan-review loop (phase 2),
   whose first round then skips its cold read — the issue and onboarding files
   are already in context, along with the sieve's evidence trail.
-- Ask the user the surviving questions in one round (`question` tool);
-  accepting the proposed answers is one reply. The user may grill the plan
-  (`grilling` skill) — relay each answer round to the planner's session.
+- **Question round (only when questions survive).** When the sieve leaves at
+  least one `owner-decision` question, ask them all in one round (`question`
+  tool) and append, as the last question of the same round, the ride-on
+  choice: "ride all the way to the end, or see the plan first?" with options
+  "Ride on — to the end" (default, first option) and "see the plan first".
+  Accepting the proposed answers is one reply and therefore defaults to ride
+  on; the user may also grill the plan (`grilling` skill) — relay each answer
+  round to the planner's session.
+- **Ride on (default).** The planner folds the answers in and finalizes the
+  plan file; post it as one comment (`gh issue comment <N> --body-file <plan
+  file>`), record the comment id (`$STATE comment $TARGET --id <id>`) and
+  enter the review loop (`$STATE enter $TARGET --phase plan_review`) — no
+  separate approval wait. The plan-review loop is the gate; `ESCALATE` still
+  reaches the user.
+- **See the plan first.** Present the plan; the user may grill it (`grilling`
+  skill) — relay each answer round to the planner's session; when the user
+  approves, post it as one comment, record the comment id and enter the
+  review loop.
+- **Empty sieve → automatic ride-on.** When the sieve leaves no question,
+  there is NO user round: the planner finalizes the plan file, the
+  orchestrator posts it as one comment and enters the review loop — same
+  steps, no choice. If the owner dislikes the plan, a git rollback is the
+  remedy.
 - **Bypass:** a classification of `trivial` (one file, one verification cycle)
   ends the pipeline. Do the change directly in the session under
   `issue-workflow`; delegation would cost more than the change.
 - **Hand-over:** a classification of `epic` (several sub-issues with
   dependencies) ends the pipeline in favour of the `orchestration` skill.
-
-When the user approves the plan, post it as one comment
-(`gh issue comment <N> --body-file <plan file>`), record the comment id
-(`$STATE comment $TARGET --id <id>`) and enter the review loop
-(`$STATE enter $TARGET --phase plan_review`).
 
 ## Phase 2 — Plan review (autonomous loop)
 
@@ -271,16 +288,17 @@ pre-close pattern of `issue-workflow`.
 - **User action needed** (the plan names what, e.g. a device check): do not
   close and do not archive. Report what is done and what the user has to do;
   the state stays in `closing` so `/issue <N>` resumes with `RESUME closing`.
-- **Superseded tickets:** for every ticket the approved plan names as
+- **Superseded tickets:** for every ticket the settled plan names as
   `superseded-by-this` — and only those — close it with a referencing
   comment (`superseded by #<N>, implemented in <sha>`) once verification is
-  green. The list was user-approved in phase 1 and reviewer-verified in
-  phase 2; anything beyond it needs its own approval.
+  green. The list was settled in phase 1 (user-approved or rode on) and
+  reviewer-verified in phase 2; anything beyond it needs its own approval.
 
 ## Report
 
 The final message names the issue, the pushed commits, the verification
-result, both review outcomes (rounds used), the superseded tickets closed
+result, both review outcomes (rounds used), whether the plan rode on (silent
+or on user answers) or was explicitly approved, the superseded tickets closed
 (if any), and anything left for the user. It also names which role ran on
 which provider and model (visibility rule).
 
