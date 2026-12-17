@@ -3,13 +3,21 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-17T07:10:53Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-17T17:25:47Z }
 status: stable
 ---
 # Architectural Decisions
 
 Records architectural and technical decisions with rationale.
 Each entry documents WHAT was decided and WHY.
+
+## 2026-12-17: README bleibt zweisprachig; Inspirations-Links und Homepage auf github.io (#173)
+- **Choice**: README behält die bestehende zweisprachige Struktur (DE zuerst, EN als Spiegel), alle neuen Abschnitte erscheinen in beiden Hälften. Neu sind Inspiration & Credits (Matt Pocock, Lauren Tan/Poteto, Better Stack), eine vollständige Feature-Liste (9 Commands, 31 Skills, 5 Agents, je 2–3 Sätze, Modellspalte bei Agents, versteckte Skills markiert) und eine Installationsanleitung mit zwei Wegen (globales `~/.config/opencode`-Symlink-Setup inkl. `agents` und `AGENTS.md` → `AGENTS.global.md`; Projekt-Setup; optionale Hooks/Shell-Funktionen). Die Inspirations-Links stehen zusätzlich auf der Homepage im separaten Repo `georgernstgraf/georgernstgraf.github.io`.
+- **Reason**: Nutzerentscheidung in der Frage-Runde zu #173 („Stay bilingual", „Github.io", „Both ways + hints"); die frühere DE-Priorität bleibt für die Zielgruppe (HTL-Lehrpersonen und Schüler) erhalten, das Repo bleibt öffentlich und englischsprachig.
+- **Considered**: Englisch-only (vom Planner vorgeschlagen, vom Nutzer abgelehnt); Links nur im README statt auf der github.io-Homepage (abgelehnt); Feature-Beschreibungen als Einzelabschnitte (abgelehnt, Tabellen mit Modellspalte bleiben); Verweis aufs Profil-Repo statt github.io (abgelehnt).
+- **Tradeoff**: Die Feature-Liste ist eine Momentaufnahme der Frontmatter; es gibt keinen Test, der README gegen `commands/`, `skills/`, `agents/` prüft (nur manueller Inventar-Check). Die Homepage-Änderung liegt in einem zweiten Repo mit eigenem Issue.
+- **Verification**: `python3 -m unittest discover -s tests -v` 212 Tests grün; Inventar-Check über alle 45 Namen ohne Ausgabe; die drei neuen Links per curl HTTP 200; README-Commit `975fe5c`, Homepage-Commit `b22cefd`.
+- **Issue**: #173
 
 ## 2026-12-17: Read-only `sessions` MCP + Session-Wiederverwendung in der Issue-Pipeline (#172)
 - **Choice**: Neuer versteckter Skill `session-context` mit dem stdlib-MCP-Server `skills/session-context/scripts/opencode-session-context` (registriert als `sessions`, Tools `status`/`list`/`find`); er liefert **nur Daten**: `context.tokens` (letzter fertiger Assistant-Schritt `input + cache.read + cache.write + output`), `context.limit`, `context.percent`, `context.headroom`, Last-Step-/kumulative Tokens und Cost, `state` (active/idle), `outcome`. Keine Schwellen, kein `verdict`, keine Session-Mutation. Die Policy steht allein im `issue-pipeline`-Skill als benannter Block: Planner/Worker-Folgerunden/Reviewer A/B `context.percent <= 30`; Worker-Start übernimmt die Planner-Session bei `< 15 %` (per `agent="issue-worker"`); Reviewer B übernimmt Reviewer A bei `< 15 %`, sonst frische Session B. Rotation nur an Phasen-/Rundengrenzen und nicht bei kleinem Rest bis Close (Cost Guard: frische Session zahlt Onboarding-Input und Denk-/Output-Tokens erneut). Session-IDs stehen im Pipeline-State (`"sessions": {planner, reviewer_a, reviewer_b, worker}`, Subkommando `session --role R --id SES`), damit sie Orchestrator-Neustart und Kompaktierung überleben; Wiederfindung über `sessions.find` mit Agent, Verzeichnis und `#<N>` im Titel. Ein absoluter 150K/200K-Cap wurde bewusst verworfen: reine Prozentwerte skalieren mit dem Modellfenster und vermeiden frühe, teure Neustarts.
