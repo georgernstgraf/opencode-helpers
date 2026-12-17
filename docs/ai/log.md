@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-17
+* **Update**: Added 1 entry to [DECISIONS.md](DECISIONS.md) (read-only `sessions` MCP + session reuse policy #172), updated [STATE.md](STATE.md) to **closing**, [ARCHITECTURE.md](ARCHITECTURE.md) rows for `session-context`/tests/scripts and `issue-pipeline`; implementation `211f4cc`.
+
 ## 2026-12-15
 * **Update**: #158 docs run (`b847706`): HANDOFF Task 9 done, DECISIONS entry, STATE/ARCHITECTURE updates — frontmatter `generated.at` nachgezogen (vorher nicht gebumpt).
 * **Update**: [PITFALLS.md](PITFALLS.md) — Issue-Pipeline-`tmpdir`-Abschnitt nach [HISTORY.md](HISTORY.md) verschoben (Bug in #158 behoben, `7b3b919`); Einzeiler-Zeiger bleibt; fehlerhafte `generated.at`-Zeichenkette repariert.
