@@ -3,13 +3,22 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-17T17:25:47Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T06:16:38Z }
 status: stable
 ---
 # Architectural Decisions
 
 Records architectural and technical decisions with rationale.
 Each entry documents WHAT was decided and WHY.
+
+## 2026-12-18: Praxisabgabe-Modus für knowledge-assessment + Ersatz-Gate (#160)
+- **Choice**: `knowledge-assessment` kennt jetzt zwei Modi: Modus A Knowledge-Check (Checkbox-Abgaben, Gate `verify-knowledge-points.py` vor der Aggregation) und Modus B **Praxisabgabe** (generisch: Ordner-Abgabe gegen eine Lösungsdatei mit Punkteschlüssel; Net.FX-Export als dokumentierte Ausprägung: Abgabeordner `pmm00XX (Vorname Nachname)`, `settings.ini`-Lehrpersonenkonto ausschließen, `.LOG/`/`vorbereitung/` nicht werten). Neues stdlib-Gate `skills/grading-shared/verify-practice-points.py` (read-only, Exit 0/1, `--max`, `--quiet`) prüft die Kette Sidecar (`kind: homework` + `title`) == `GRADINGS.md`-Spaltensumme/`Gesamt` == E-Mail-Satz `insgesamt X von Y Punkten` == `EMAIL.json`-Objektmenge == `noten.tsv` (kaufmännisch gerundet); **nie** `verify-knowledge-points.py` im Praxisabgabe-Modus. Gate läuft nach `aggregate-emails.py` und `emit-grade-tsv.py --write` vor dem Commit; nach jeder Artefakt-Korrektur zuerst Aggregation/TSV neu, dann Gate (B1).
+- **Frage-Sieb (Q1–Q5)**: Q1 neues stdlib-Gate (Reihenfolge nach Aggregation, B1 `EMAIL.json`-Objektmenge); Q2 Adressregel `Lauf-Ordner → früherer Kohorten-Lauf-Ordner (read-only) → LDAP-Fallback → STOP` **nur** für Praxisabgabe, WÜ behält `vacuum.db` im CWD beim Start, Sidecar ohne `*_email.json` = Gate-Fehler (B2); Q3 neue Temp-Pfade `/tmp/opencode-<username>/`, #147 bleibt offen; Q4 Drift-Fixes in `commands/knowledge-assess.md`, README DE/EN, `CONVENTIONS.md` Z. 43/49/64/68/69 (B4: Prozent-/0-100-Pflicht nur `repograde`, `projectgrade`/`knowledge-assessment` ausgenommen), `ARCHITECTURE.md`; Q5 Modus generisch, Repo-Prüfungen (`__repos/`, `Endbewertung /100`) außerhalb. B3 Zahlen-Notation: Sidecar `26.5`, `GRADINGS.md`/E-Mail `26,5`, `noten.tsv` `27`; Gate parst `Decimal` mit Komma exakt.
+- **Reason**: Der Dezember-Net.FX-Praxistest (`GRG-PMM-T/5ahwit/2026-12-09_plf/`) lief nur über eine dokumentierte Ausnahme am Checkbox-Gate vorbei; jetzt ein regulärer, dokumentierter Modus mit mechanischer Summenprobe statt Ausnahme-Doku.
+- **Considered**: Checkbox-Gate auf Praxisordner erweitern (verworfen — strukturell unanwendbar); `emit-grade-tsv.py`/`aggregate-emails.py` ändern (verworfen — `kind: homework` + `title` liefert die Kopfzeile bereits); Adress-Ausnahme auf WÜ ausweiten (verworfen — Verhaltensänderung außerhalb #160); Beweis-Punkt-Regel/Code-Ausführung je Lauf neu erfinden (verworfen — im Skill festgehalten).
+- **Tradeoff**: Das Gate bindet das Format (`GRADINGS.md`-Tabelle mit `Gesamt`, E-Mail-Satz, Komma-Notation) — Formatdrift schlägt laut fehl statt still grün; ein Sidecar ohne E-Mail stoppt jetzt statt „ohne E-Mail" durchzulaufen; #147 (alte `/tmp/opencode/`-Zeilen) bleibt offen.
+- **Verification**: `python3 -m unittest tests.test_verify_practice_points -v` 27 Tests grün; Gesamt-Suite 239 Tests grün; V4 am echten Lauf-Ordner read-only: `verify-practice-points.py --max 40` Exit 0 (17 points.json, 17 GRADINGS.md-Zeilen, 17 E-Mail-Dateien, 20 noten.tsv-Zeilen — OK); `GRG-PMM-T` danach `git status --short` leer.
+- **Issue**: #160
 
 ## 2026-12-17: README bleibt zweisprachig; Inspirations-Links und Homepage auf github.io (#173)
 - **Choice**: README behält die bestehende zweisprachige Struktur (DE zuerst, EN als Spiegel), alle neuen Abschnitte erscheinen in beiden Hälften. Neu sind Inspiration & Credits (Matt Pocock, Lauren Tan/Poteto, Better Stack), eine vollständige Feature-Liste (9 Commands, 31 Skills, 5 Agents, je 2–3 Sätze, Modellspalte bei Agents, versteckte Skills markiert) und eine Installationsanleitung mit zwei Wegen (globales `~/.config/opencode`-Symlink-Setup inkl. `agents` und `AGENTS.md` → `AGENTS.global.md`; Projekt-Setup; optionale Hooks/Shell-Funktionen). Die Inspirations-Links stehen zusätzlich auf der Homepage im separaten Repo `georgernstgraf/georgernstgraf.github.io`.
@@ -566,7 +575,7 @@ Each entry documents WHAT was decided and WHY.
 - **Issue**: #84
 
 ## 2026-09-25: Grading — Klassen-Adressen + knowledge-assessment im Git-Working-Tree (#85)
-- **Choice**: `grading-shared` führt `4ahwit` und `5ahwit` als **Informal**; `knowledge-assessment` darf aus einem normalen Ordner **oder** einem Git-Working-Tree laufen, führt aber selbst keine Git-Operationen aus und committet seine Ausgaben nie. `docs/ai/CONVENTIONS.md` unterscheidet jetzt: `repograde`/`projectgrade` brauchen Git-Kontext, `knowledge-assessment` nicht.
+- **Choice**: `grading-shared` führt `4ahwit` und `5ahwit` als **Informal**; `knowledge-assessment` darf aus einem normalen Ordner **oder** einem Git-Working-Tree laufen, führt aber selbst keine Git-Operationen aus und committet seine Ausgaben nie. `docs/ai/CONVENTIONS.md` unterscheidet jetzt: `repograde`/`projectgrade` brauchen Git-Kontext, `knowledge-assessment` nicht. **Superseded by #160:** the "no Git operations / never commits its outputs" part is superseded — `knowledge-assessment` runs in the private `<subject>-T` repository and commits and pushes its grading outputs there (the class addresses remain).
 - **Reason**: Beide Änderungen waren lokal vorbereitet und uncommittet; die alte pauschale Git-Verbotsregel widersprach dem gewünschten Einsatz von `knowledge-assessment` in geklonten Repos.
 - **Considered**: Git-Verbot beibehalten (verworfen — blockiert legitime Nutzung); ein `4ahwit`/`5ahwit`-Sonderfall in `knowledge-assessment` (verworfen — die Adresstabelle gehört in `grading-shared`).
 - **Tradeoff**: Die Aussage „no Git" gilt nur noch für `knowledge-assessment`, nicht für alle Grading-Skills; die Konvention wurde entsprechend aufgespalten.

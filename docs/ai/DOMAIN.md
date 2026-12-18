@@ -3,7 +3,7 @@ type: Domain Notes
 title: Domain Knowledge
 description: Business rules and domain relationships not obvious from code.
 tags: [helpers, domain]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:39:48Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T06:16:38Z }
 status: stable
 ---
 # Domain Knowledge
@@ -36,6 +36,7 @@ All grading-related skills and commands reference this shared configuration.
 - Free-text questions are worth 15 points each.
 - Address style and email formulas: see `grading-shared` skill for centralized configuration.
 - Students have one week to complete homework from the assignment date (e.g., March 11th assignment → March 18th deadline); submissions are only late after this one-week period.
+- **Praxisabgabe (`knowledge-assessment`, Modus B):** folder submission against a solution file with a point key (generic; the Net.FX export is the documented concrete form: submission folders `pmm00XX (Vorname Nachname)`, teacher account from `settings.ini` excluded, `.LOG/`/`vorbereitung/` not graded). Sidecar `kind: homework` with `title` (`Praxistest <YYYY-MM-DD>`), one assignment entry `{from, to, title, max, points}`; `max` from the solution file. Numbers notation: sidecar `26.5`, `GRADINGS.md`/email `26,5`, `noten.tsv` rounded `27`. Gate `verify-practice-points.py --max <MAX>` after aggregation, never `verify-knowledge-points.py`. Beweis-Punkt-Regel: name/form criteria count literally, a deviation costs exactly that point, the submission is not rejected, the deduction is named as a formal deduction. No class comparison in the email body.
 
 ## Workflows
 
@@ -80,3 +81,7 @@ Databases and lookup protocol are defined in `grading-shared` skill.
 | Vacuum | `vacuum.db` (current directory) | Knowledge-check grading |
 
 Table schema: `users` with columns `email`, `name`, `klasse`.
+
+For WÜ runs `vacuum.db` must exist in the CWD at start; the Praxisabgabe-only
+exception (run folder → earlier cohort run folder read-only → LDAP fallback →
+STOP) is documented in `grading-shared` Praxisabgabe-Modus.

@@ -3,7 +3,7 @@ type: Conventions
 title: Conventions
 description: Coding patterns, naming rules and style agreements.
 tags: [helpers, conventions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-06T12:44:43Z-12-06T12:39:48Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T06:16:38Z }
 status: stable
 ---
 # Conventions
