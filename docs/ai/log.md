@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 * **Update**: #160 Praxisabgabe-Modus: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Praxisabgabe-Modus + Ersatz-Gate `verify-practice-points.py`, Q1–Q5), updated [STATE.md](STATE.md) to **closing**, [DOMAIN.md](DOMAIN.md), [CONVENTIONS.md](CONVENTIONS.md) and [ARCHITECTURE.md](ARCHITECTURE.md); new gate + 27 hermetic tests. Implementation commits `b0643b2`, `4b76d9f`, `fc88802`.
+* **Update**: #160 Code-Review-Runde 1: [STATE.md](STATE.md) note for mode-dependent inputs/done-when, Mode-B commit scope (artifacts only) and anonymous non-submitter count in `CLASS.md`; skill `knowledge-assessment` adjusted.
 
 ## 2026-12-17
 * **Update**: #173 README run (`975fe5c`): Added 1 entry to [DECISIONS.md](DECISIONS.md) (README remains bilingual, inspiration credits, complete feature list, install guide, links on github.io), updated [STATE.md](STATE.md) to **closing**; homepage commit `b22cefd` in `georgernstgraf.github.io`.
