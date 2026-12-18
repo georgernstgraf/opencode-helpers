@@ -301,8 +301,23 @@ must base its evaluation exclusively on them:
 
 ## Deterministic Post-Grading Verification (knowledge-assessment, CRITICAL)
 
-After all submissions have been graded by AI and BEFORE any output aggregation
-(`EMAIL.json`, `noten.tsv`), a knowledge-assessment run MUST pass the
+**Mode switch (CRITICAL):** two verification gates exist — pick by mode, never
+mix them:
+
+- **Knowledge-Check (WÜ, checkbox mode):** `verify-knowledge-points.py`, run
+  AFTER all submissions are graded and BEFORE any output aggregation
+  (`EMAIL.json`, `noten.tsv`). Mandatory for every WÜ run; the gate below is
+  unchanged.
+- **Praxisabgabe (folder submissions, e.g. Net.FX):**
+  `verify-practice-points.py --max <MAX>`, run AFTER `aggregate-emails.py`
+  (`EMAIL.json`) and AFTER `emit-grade-tsv.py --write` (`noten.tsv`), before
+  the commit — see the Praxisabgabe-Modus section. **Never run
+  `verify-knowledge-points.py` for a Praxisabgabe run** (the checkbox gate is
+  built for checkbox fields; `-T` DECISIONS 2026-12-13).
+
+Knowledge-Check gate (checkbox structure + score recomputation): After all
+submissions have been graded by AI and BEFORE any output aggregation
+(`EMAIL.json`, `noten.tsv`), a knowledge-check run MUST pass the
 deterministic verification gate:
 
 ```bash
@@ -342,6 +357,126 @@ Boundary rules (how this stays compatible with pure AI evaluation):
 - If a future exam defines different scoring rules, extend the script FIRST
   (new `--scoring` model) instead of bypassing the gate.
 
+## Praxisabgabe-Modus (knowledge-assessment)
+
+Mode for folder submissions graded against a solution file with a point key.
+It is generic; the Net.FX export is the documented concrete form, not a
+detection requirement.
+
+**Abgrenzung (never mix):**
+
+- Written Knowledge-Checks (checkbox submissions) → `verify-knowledge-points.py`
+  (see above).
+- **Praxisabgabe** (folder submission against a solution file with a point
+  key) → `verify-practice-points.py`. **Never** call
+  `verify-knowledge-points.py` in this mode: the checkbox gate is built for
+  checkbox fields (Angabe = Lösung = Abgabe) and is structurally inapplicable
+  to practice folders (`-T` DECISIONS 2026-12-13).
+- Not this mode: repository grading (`__repos/`, `Endbewertung /100` —
+  `repograde`/`projectgrade`) and written WÜ (checkbox mode).
+
+**Name and concrete form (Q5):** Praxisabgabe = folder submission against a
+solution file with a point key. The Net.FX export is the documented concrete
+form: submission folders `pmm00XX (Vorname Nachname)`, teacher account over
+`settings.ini`, exclude `.LOG/` and `vorbereitung/`.
+
+**Run folder and grading surface:**
+
+- Run folder `<subject>-T/<kohorte>/<YYYY-MM-DD>_<slug>/` (for example
+  `GRG-PMM-T/5ahwit/2026-12-09_plf/`).
+- Grading surface: the submission folder (`angabe/` plus scripts at folder
+  level). **Not graded:** `.LOG/`, `vorbereitung/`, unchanged Angabe files,
+  `Liste aller Anmeldungen.txt`, `settings.ini`.
+- Identify the teacher account from `settings.ini` and exclude it.
+- Names: Net.FX writes `Vorname Nachname`, roster/DB `Nachname Vorname` —
+  flip; remove the account suffix (synthetically e.g. `Konto3`); match in the
+  DB exactly (case-insensitive, **no substring**) — this replaces the
+  partial-match allowance of Lookup Protocol step 1 for this mode (confusion
+  risk with equal surnames).
+- Anrede only from `<kohorte>/anrede.txt` via `read-anrede.sh`; missing or
+  invalid → STOP before the first write (Anrede-Gate above).
+
+**Sidecar schema (Praxisabgabe):**
+
+```json
+[{
+  "name": "Albers Bea",
+  "kind": "homework",
+  "klasse": "3XY",
+  "assignments": [
+    {"from": "2026-12-09", "to": "2026-12-09",
+     "title": "Praxistest 2026-12-09", "max": 40, "points": 26.5}
+  ]
+}]
+```
+
+- `kind` is `"homework"`; `title` is mandatory for practice tests (it becomes
+  line 1 of `noten.tsv`: `Praxistest <YYYY-MM-DD>` instead of `WÜ …`).
+- `from = to = <Testdatum>`; `max` comes from the solution file
+  `<kohorte>/<YYYY-MM-DD>__test/…_solutions.md`, never from an assumption.
+- `name` = roster name (`Nachname Vorname`, for `emit-grade-tsv.py`).
+- `points` is the total of the assignment entry (sum over
+  `assignments[].points`; no top-level `points` field). It is a JSON number
+  with a dot (`26.5`), written with `json.dump(..., ensure_ascii=False)`.
+
+**Numbers notation (B3, binding):** sidecar JSON number with dot (`26.5`),
+`GRADINGS.md` cells and the email sentence with German decimal comma (`26,5`,
+whole numbers without comma), `noten.tsv` with the commercially rounded
+integer (`27`). The gate parses `GRADINGS.md` and the email body with `Decimal`
+on exactly this comma notation (dot/thousands notation is an error) and
+compares exactly without rounding to the sidecar `Decimal` (except the
+`noten.tsv` integer).
+
+**`GRADINGS.md` format requirement:** alphabetical, one point column per task,
+a `Gesamt` column (so the sum check compares the task sum against `Gesamt`);
+decimal values with German comma (`26,5`), like the email sentence.
+
+**Aggregation chain:**
+
+`GRADINGS.md` → `CLASS.md` → per student: `*_email.json` →
+`aggregate-emails.py` → `EMAIL.json` → `emit-grade-tsv.py --roster …` (show
+dry run, then `--write`) → `noten.tsv`.
+
+**Mandatory gate (Q1, order, B1):**
+
+```bash
+~/.opencode/skills/grading-shared/verify-practice-points.py --max <MAX>
+```
+
+Run in the run folder, **after** `aggregate-emails.py` (`EMAIL.json`) and
+**after** `emit-grade-tsv.py --write` (`noten.tsv`), and before the commit.
+Exit 1 → STOP, check the raw data, correct the artifacts. **After every
+correction to `*_grading.md`, `*_points.json`, `*_email.json` or `GRADINGS.md`
+first re-run `aggregate-emails.py` and `emit-grade-tsv.py --write`, then the
+gate again** (otherwise `EMAIL.json`/`noten.tsv` would be stale). Never bypass
+the gate.
+
+**Email rules (Praxisabgabe):**
+
+- Subject: `Ergebnis des Praxistests am <YYYY-MM-DD>`.
+- Disclaimer: **Leistungsfeststellung** (Automatic Assessment Disclaimers),
+  not Knowledge-Check.
+- Opening: `Ich habe deinen/Ihre Praxistest vom <Datum> durchgesehen.`
+- Mandatory sentence verbatim: `Ich habe die Datei mit den korrekten Lösungen
+  in das Git-Repository hochgeladen.`
+- **No class comparison in the body:** no rank, no class average, no "beste/r
+  im Lauf" (`-T` commit `132aa94`).
+- Anrede from `anrede.txt`.
+- Every graded submission has a `*_email.json` at gate time; a sidecar without
+  `*_email.json` is a gate error (exit 1).
+
+**Address rule (Q2, B2 — Praxisabgabe only):** The `vacuum.db` search order
+run folder → earlier run folder of the same cohort (read-only, never copy or
+modify) → LDAP fallback (`LDAP Address Fallback` section) → STOP (Missing
+Email Address Handling) is an **explicit exception only for the Praxisabgabe
+mode** to Lookup Protocol step 5 (`If vacuum.db is missing at start, stop
+immediately with error`). For WÜ/Knowledge-Checks the rule is unchanged:
+`vacuum.db` must exist in the CWD at start, otherwise immediate stop
+(`knowledge-assessment/SKILL.md`, Database Access below). Never
+`null`/empty `mailto`. "Graded without email" remains historical precedent
+only, not a rule of this mode. Any extension to WÜ runs would be a behavior
+change outside this issue and is not made.
+
 ## Database Access
 
 ### Databases
@@ -349,7 +484,7 @@ Boundary rules (how this stays compatible with pure AI evaluation):
 | Database | Path | Purpose |
 |----------|------|---------|
 | UploadThing | `/home/georg/OneDrive/uploadthing.db` | Repository grading |
-| Vacuum | `vacuum.db` (current directory) | Knowledge-check grading (must exist at start; error if missing) |
+| Vacuum | `vacuum.db` (current directory) | Knowledge-check grading (WÜ: must exist at CWD at start; error if missing. Praxisabgabe only: exception — see Praxisabgabe-Modus) |
 
 ### Schema
 
@@ -364,11 +499,17 @@ Table: `users`
 ### Lookup Protocol
 
 1. Match student by name (handle variations and partial matches).
+   **Praxisabgabe:** exact match on the normalized full name, case-insensitive,
+   **no substring** — this replaces the partial-match allowance for this mode
+   (see Praxisabgabe-Modus).
 2. Normalize class comparison to uppercase: `WHERE UPPER(klasse) = UPPER(?)`.
 3. Retrieve `email` and `klasse` columns.
 4. Use `klasse` only for reporting; the address style comes from the
    Anrede-Gate (`anrede.txt`), never from the class name.
 5. If `vacuum.db` is missing at start, stop immediately with error.
+   **Exception Praxisabgabe only:** search order run folder → earlier run
+   folder of the same cohort (read-only) → LDAP fallback → STOP (see
+   Praxisabgabe-Modus); the WÜ rule stays unchanged.
 6. Track all students with missing email addresses.
 
 ## LDAP Address Fallback (uploadthing)
@@ -423,6 +564,14 @@ identical to the addresses of the November run `2026-11-01__repos`.
    resolved.
 
 ## Missing Email Address Handling (CRITICAL)
+
+**Mode switch (B2):** For WÜ/Knowledge-Checks the rule is unchanged:
+`vacuum.db` must exist in the CWD at start, otherwise stop immediately (Lookup
+Protocol step 5). For the **Praxisabgabe mode only**, the `vacuum.db` search
+order `run folder → earlier run folder of the same cohort (read-only) → LDAP
+fallback → STOP` applies (see Praxisabgabe-Modus); every graded submission has
+a `*_email.json` at gate time (the gate checks it), and "graded without email"
+is historical precedent only, not a rule.
 
 When generating `EMAIL.json`, if any student's email address cannot be found in
 the database, the workflow MUST stop before generating the file.
@@ -546,6 +695,10 @@ email JSON files.** The following rules MUST be followed:
 - Grading must be performed through pure AI evaluation; never write scripts,
   programs, or automated checkers to assess student work. For bulk grading,
   use sub-agents instead (see `## Grading Methodology (CRITICAL)` above).
+- **Praxisabgabe only (B2):** address-lookup exception `run folder → earlier
+  cohort run folder (read-only) → LDAP fallback → STOP`; WÜ keeps `vacuum.db`
+  in the CWD at start (Lookup Protocol step 5). Never `null`/empty `mailto`;
+  every graded submission has a `*_email.json` (gate-checked).
 
 ## Repository Analysis Protocol
 
@@ -1141,6 +1294,25 @@ Knowledge-Check (`knowledge-assessment`):
 `max` stammt aus den Gesamtpunkten der Lösungsdatei
 (`knowledge_<klasse>_<datum>_solutions.md`), nie aus einer Annahme.
 
+Praxisabgabe (`knowledge-assessment`, Modus Praxisabgabe):
+
+```json
+[{
+  "name": "Albers Bea",
+  "kind": "homework",
+  "klasse": "3XY",
+  "assignments": [
+    {"from": "2026-12-09", "to": "2026-12-09",
+     "title": "Praxistest 2026-12-09", "max": 40, "points": 26.5}
+  ]
+}]
+```
+
+`title` ist bei Praxistests Pflicht: er liefert die Kopfzeile
+`Praxistest <YYYY-MM-DD>` (statt `WÜ <ISO-Datum>`). `max` stammt aus der
+Lösungsdatei (`<kohorte>/<YYYY-MM-DD>__test/…_solutions.md`). Die Gesamtpunkte
+sind die Summe über `assignments[].points` (kein Top-Level-`points`-Feld).
+
 Der Sidecar ist reine Ausgabeformatierung — die Bewertung selbst bleibt
 ausschließlich KI-Beurteilung.
 
@@ -1323,6 +1495,41 @@ Used by `knowledge-assessment` skill. Same plain-text rule applies.
 6. **Solutions note** — `Ich habe die Datei mit den korrekten Lösungen in das Git-Repository hochgeladen.`
 
 7. **Closing** — per Closing Formulas section above.
+
+### Structure for Praxistests (Praxisabgabe)
+
+Used by `knowledge-assessment` in the Praxisabgabe mode. Same plain-text rule
+applies; the disclaimer is the **Leistungsfeststellung** wording (see Automatic
+Assessment Disclaimers), not the Knowledge-Check one.
+
+1. **Greeting** — per Greeting Formulas section above.
+
+2. **Automatic assessment disclaimer** — Leistungsfeststellung variant.
+
+3. **Opening sentence** (address style dependent):
+   - Formal: `Ich habe Ihren Praxistest vom [Datum] durchgesehen.`
+   - Informal: `Ich habe deinen Praxistest vom [Datum] durchgesehen.`
+   Dates in German long format (e.g. "9. Dezember 2026").
+
+4. **Score summary** — one sentence with the total in the form
+   `insgesamt X von Y Punkten` (German comma notation, e.g. `26,5`; whole
+   numbers without comma); optionally the per-task breakdown as in the
+   December run (`5 von 8 in Aufgabe 1, …`). The sentence must match the
+   sidecar exactly and is parsed by `verify-practice-points.py`.
+
+5. **Task analysis** — plain text paragraphs discussing the individual tasks
+   (what was correct, what was missing, formal deductions as **formale Abzüge**
+   per the Beweis-Punkt-Regel).
+
+6. **Recommendations and praise** — same guidelines as assignment emails.
+
+7. **Solutions note** — `Ich habe die Datei mit den korrekten Lösungen in das Git-Repository hochgeladen.`
+
+8. **Closing** — per Closing Formulas section above.
+
+**No class comparison:** never include a rank, a class average, or "beste/r im
+Lauf" in the body (`-T` commit `132aa94`). Subject:
+`Ergebnis des Praxistests am <YYYY-MM-DD>`.
 
 ### Praise Guidelines
 
