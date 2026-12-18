@@ -52,6 +52,12 @@ One sub-issue per sub-agent. Run sub-agents sequentially unless their
 sub-issues touch disjoint file sets. Delegation is a three-phase routine:
 **pre-flight → brief → post-flight**.
 
+**Session reuse limit.** Never reuse or continue an existing sub-agent session
+whose context fill is above 30 %. Before any follow-up or continuation, check
+`sessions.status` (`context.percent`); reuse only when the session is idle and
+`context.percent <= 30`, otherwise dispatch a fresh sub-agent with the full
+brief and pointers to the spec/state files. Same limit as `issue-pipeline`.
+
 **Work-order medium.** A unit larger than one file gets a spec file at
 `/tmp/opencode/specs/<issue>-<wave>.md`, one per unit and wave, written by
 the orchestrator and referenced from the prompt. The spec
