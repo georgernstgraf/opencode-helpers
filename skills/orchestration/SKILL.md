@@ -59,7 +59,7 @@ whose context fill is above 30 %. Before any follow-up or continuation, check
 brief and pointers to the spec/state files. Same limit as `issue-pipeline`.
 
 **Work-order medium.** A unit larger than one file gets a spec file at
-`/tmp/opencode/specs/<issue>-<wave>.md`, one per unit and wave, written by
+`/tmp/opencode-<username>/specs/<issue>-<wave>.md`, one per unit and wave, written by
 the orchestrator and referenced from the prompt. The spec
 ([work-order.md](./work-order.md)) carries the facts the orchestrator
 already holds, so the sub-agent does not re-derive them and the prompt stays

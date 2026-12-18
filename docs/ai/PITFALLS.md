@@ -259,7 +259,7 @@ Do not "fix" the tests for this; export the identity variables for the run.
   die Google-Doc-Tabelle ist die kumulative Quelle, die TSV liefert nur die
   Spalten des aktuellen Laufs (Namen + neue Spalten).
 - **`roster.tsv` gehört nicht in den Lauf-Ordner.** Zwischendatei unter
-  `/tmp/opencode/` ablegen — sonst landet sie im `-T`-Commit.
+  `/tmp/opencode-<username>/` ablegen — sonst landet sie im `-T`-Commit.
 
 ## Issue-Pipeline State im geteilten per-User-`tmpdir`
 

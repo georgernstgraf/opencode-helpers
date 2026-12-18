@@ -1,7 +1,7 @@
 # Work Order (Template)
 
 Full spec for a delegation larger than one file. The orchestrator writes it
-to `/tmp/opencode/specs/<issue>-<wave>.md` and the dispatch prompt only
+to `/tmp/opencode-<username>/specs/<issue>-<wave>.md` and the dispatch prompt only
 points at it. Unlike [delegation-brief.md](./delegation-brief.md) — which is
 the prompt itself — the work order is the delegation medium: it carries
 everything the sub-agent would otherwise re-derive. Fill the angle-bracket

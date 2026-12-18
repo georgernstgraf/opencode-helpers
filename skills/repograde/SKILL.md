@@ -117,7 +117,7 @@ angezeigt; es wird nichts angelegt und nichts geschrieben. Erst danach wird
 gearbeitet.
 
 Die Schüler-Repos bleiben im CWD und werden nur gelesen. `roster.tsv` ist eine
-Zwischendatei und landet unter `/tmp/opencode/` (nicht im Lauf-Ordner, nicht im
+Zwischendatei und landet unter `/tmp/opencode-<username>/` (nicht im Lauf-Ordner, nicht im
 Commit). Committet wird am Ende im `-T`-Repo (siehe Commit-Protokoll).
 
 ## Input
@@ -250,18 +250,18 @@ Protocol:
 ### 2b. Noten-TSV und Commit (nach der Aggregation)
 
 1. Roster beschaffen:
-   `wu lesson <KLASSE/FACH> roster > /tmp/opencode/roster.tsv` (Fach aus der
+   `wu lesson <KLASSE/FACH> roster > /tmp/opencode-<username>/roster.tsv` (Fach aus der
    `_class`-Adresse, z. B. `_class -> GRG-WMC/3aaif` → `wu lesson 3aaif/wmc roster`).
    Schlägt `wu` fehl: STOPP mit deutscher Meldung.
 2. **Probelauf (read-only, Pflicht):**
 
    ```bash
-   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode/roster.tsv
+   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode-<username>/roster.tsv
    ```
 
    Die Tabelle dem User zeigen.
 3. Erst danach schreiben:
-   `… emit-grade-tsv.py --roster /tmp/opencode/roster.tsv --write` (ergibt
+   `… emit-grade-tsv.py --roster /tmp/opencode-<username>/roster.tsv --write` (ergibt
    `noten.tsv` im Lauf-Ordner).
 4. `roster.tsv` ist nur ein Zwischenprodukt und wird nicht committet.
 5. **Commit-Protokoll:** im `-T`-Repo alle Ausgaben des Lauf-Ordners committen

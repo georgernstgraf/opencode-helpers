@@ -113,8 +113,7 @@ not necessarily for a replacement statement.
   state, intermediates) go to `/tmp/opencode-<username>`, created with mode
   700 — `/tmp/opencode` is not writable for every agent user on multi-user
   hosts. If that name already exists and belongs to someone else, use a
-  fresh `mktemp -d` instead. Skills that still name `/tmp/opencode/...`
-  are followed as written until they are migrated (#147).
+  fresh `mktemp -d` instead.
 - The main session's context is the scarcest resource. Delegate
   context-heavy, well-specified units to a fresh subagent instead of
   running them inline — large file reads, verbose verification, batch

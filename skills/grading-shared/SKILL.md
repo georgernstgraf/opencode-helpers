@@ -89,7 +89,7 @@ Git-Repo; es enthält:
   `<…>-T/<kohorte>/<YYYY-MM-DD>_<slug>/` — bei Bedarf anlegen.
 - Anrede-Datei: `<…>-T/<kohorte>/anrede.txt`.
 - `roster.tsv` (aus `wu … roster`) ist ein Zwischenprodukt und liegt unter
-  `/tmp/opencode/`, nie im Lauf-Ordner und nie im Commit.
+  `/tmp/opencode-<username>/`, nie im Lauf-Ordner und nie im Commit.
 - `knowledge-assessment` läuft dagegen direkt im `-T`-Repo; der Lauf-Ordner
   `<kohorte>/<YYYY-MM-DD>_<slug>/` ist dort CWD bzw. wird angelegt.
 
@@ -1356,7 +1356,7 @@ Diese Lücke wird nachgezogen, ohne die Bewertung neu zu machen:
    des jeweiligen `<name>_grading.md` (`Quality × Factor`, `max = 100`). Die
    Übersichtstabelle der `GRADINGS.md` taugt dafür nicht — sie enthält nur die
    aggregierte Endbewertung. Ein Lauf mit N Aufgaben ergibt N Spalten.
-3. Sidecars **außerhalb** des Repos erzeugen (z. B. unter `/tmp/opencode/`) und
+3. Sidecars **außerhalb** des Repos erzeugen (z. B. unter `/tmp/opencode-<username>/`) und
    dort `emit-grade-tsv.py --out <lauf>/noten.tsv --write` aufrufen.
    Die Sidecars sind hier reine Zwischenprodukte und werden **nicht**
    committet; committet wird ausschließlich `noten.tsv`.

@@ -489,20 +489,20 @@ Nach `EMAIL.json` wird die Noten-Tabelle für den Lauf erzeugt
 1. Roster beschaffen (Fach aus dem `-T`-Kohortenordner bzw. der Klasse):
 
    ```bash
-   wu lesson <KLASSE/FACH> roster > /tmp/opencode/roster.tsv
+   wu lesson <KLASSE/FACH> roster > /tmp/opencode-<username>/roster.tsv
    ```
 
    Schlägt `wu` fehl: **STOPP** mit deutscher Meldung.
 2. **Probelauf (read-only, Pflicht)** und dem User zeigen:
 
    ```bash
-   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode/roster.tsv
+   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode-<username>/roster.tsv
    ```
 
 3. Erst danach schreiben:
 
    ```bash
-   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode/roster.tsv --write
+   ~/.opencode/skills/grading-shared/emit-grade-tsv.py --roster /tmp/opencode-<username>/roster.tsv --write
    ```
 
    Ergebnis: `noten.tsv` im Lauf-Ordner. Zeilen = kompletter Roster; wer nicht
@@ -510,7 +510,7 @@ Nach `EMAIL.json` wird die Noten-Tabelle für den Lauf erzeugt
    Maximalpunkte aus der Lösungsdatei.
 
 4. `noten.tsv` wird mit den übrigen Ausgaben committet. `roster.tsv` bleibt
-   Zwischenprodukt in `/tmp/opencode/` und wird nie committet.
+   Zwischenprodukt in `/tmp/opencode-<username>/` und wird nie committet.
 
 Im **Praxisabgabe-Modus** liefert das Sidecar-Feld `title` die Kopfzeile
 (`Praxistest <YYYY-MM-DD>` statt `WÜ <ISO-Datum>`); `roster.tsv` liegt unter
@@ -655,7 +655,7 @@ Nachvollziehbarkeit ersetzt den entfallenen Bestätigungsdialog.
 - [ ] Each `*_email.json` passed the double-escape validation, then
   `EMAIL.json` was built with `aggregate-emails.py`.
 - [ ] `noten.tsv` written with `--write` only after the read-only dry-run table
-  was shown; `roster.tsv` left in `/tmp/opencode/`.
+  was shown; `roster.tsv` left in `/tmp/opencode-<username>/`.
 - [ ] Grading outputs committed and pushed in the private `<subject>-T` repo
   only; student submission files untouched.
 - [ ] Nacharbeit ausgeführt oder korrekt aufgeschoben: Testdatum vergangen →

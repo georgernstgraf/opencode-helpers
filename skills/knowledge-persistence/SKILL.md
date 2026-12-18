@@ -155,7 +155,7 @@ here): HISTORY.md (one file, never split, never pruned) and the
   nothing by it because no entry is rewritten. A migrated file carries
   `generated` but no `verified` — nothing was re-checked.
 - Before migrating, copy `docs/ai/` outside the repository (e.g. to
-  `/tmp/opencode/<repo>-okf-before/`) and prove the migration lossless:
+  `/tmp/opencode-<username>/<repo>-okf-before/`) and prove the migration lossless:
   `okf-check --root docs/ai --preserve-from <copy>` (exit 0).
 - Migrated files count as touched by this run: `index.md` and `log.md`
   include them (step 5b).
