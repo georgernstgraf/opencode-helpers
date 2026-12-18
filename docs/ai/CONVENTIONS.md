@@ -40,13 +40,13 @@ Follow these without question. Do not deviate unless explicitly told.
 
 ## Grading Workflow
 
-- **All grading skills must output a percentage (0-100%) alongside the score.** This is mandatory for every skill that produces grading outputs.
+- **`repograde` must output a percentage (0-100%) alongside the score.** This applies only to `repograde`; `projectgrade` (holistic, no numeric scores or percentages) and `knowledge-assessment` (points only, no percentage scores) are explicitly exempt.
 - `repograde` is the canonical repository-grading skill; it handles both full-history and date-filtered grading. There is no separate command — invoke the skill directly.
 - `repograde` repository grading reports must use one exact top-level section order: `Rahmen`, `Commit-Überblick`, `Pünktlichkeit der Abgaben`, `Hausübungs-Abdeckung`, `Codequalität`, `Konkrete technische Beobachtungen`, `Stärken`, `Verbesserungspotenzial`, `Endbewertung`.
 - `repograde` subagents must not improvise free-form grading bodies; they must keep the required section order, include the required metrics, and stay within the requested section scope.
 - `repograde` homework grading emails must follow one fixed paragraph order: greeting, automatic assessment disclaimer, grading period opening, commit summary, homework overview, per-homework evaluation, coverage/timeliness summary, recommendations, final score, closing.
 - `projectgrade` is the project-grading skill; it runs from inside the project Git repo. There is no separate command — invoke the skill directly.
-- Grading operates from the current working directory. `repograde` and `projectgrade` require a Git context (`projectgrade` MUST run from inside a Git repo); `knowledge-assessment` may run from a plain folder **or** inside a Git working tree, but performs no Git operations and never commits its outputs.
+- Grading operates from the current working directory. `repograde` and `projectgrade` require a Git context (`projectgrade` MUST run from inside a Git repo); `knowledge-assessment` runs in the private `<subject>-T` repository and commits and pushes its grading outputs there (see `knowledge-assessment/SKILL.md` Git protocol) — never in a public repository.
 - `Hausübungen.md` (legacy, cumulative) or per-lesson `Hausübung.md` files in `<date>_<topic>` directories provide homework assignments for grading; at least one must exist in the CWD.
 - Student repositories must already exist locally; never clone them as part of grading.
 - Before grading, use `git pull` to verify latest version and `git status` to check for uncommitted changes; if uncommitted changes exist, stop immediately.
@@ -61,12 +61,12 @@ Follow these without question. Do not deviate unless explicitly told.
 - Shared `EMAIL.json` is created only by the bulk-mode master workflow after all per-repo outputs are finished.
 - In bulk repository grading, use dynamic concurrency with default 5 concurrent runs and an approximately 3-second delay before starting the next run.
 - `grading-shared` contains shared protocols for: repository analysis, homework discovery, bulk grading concurrency, email/database rules, German/UTF-8 constraints, email body format, praise guidelines, and reporting. Grading skills reference these instead of duplicating.
-- All grading reports written in German with 0-100 score (Final Grade / Endbewertung)
+- All `repograde` reports written in German with 0-100 score (Final Grade / Endbewertung); `projectgrade` is holistic and has no 0-100 score.
 - EMAIL.json contains full grading reports as email body (long emails expected)
 - Email bodies MUST be plain ASCII text. Only code blocks with backtick fences are allowed as Markdown. No headers, bold, tables, or lists in email bodies.
 - Formal/informal address and email formulas: see `grading-shared` skill for centralized configuration
-- `vacuum.db` must exist at start of `knowledge-assessment`; if missing, stop immediately (do not create or copy)
-- If any student email address is missing from the database, stop immediately and present all unresolved names to the user; do not generate `EMAIL.json` until all emails are resolved
+- `vacuum.db` must exist at start of `knowledge-assessment` (Knowledge-Check mode); if missing, stop immediately (do not create or copy). **Praxisabgabe exception only:** look up `vacuum.db` in the run folder, else in an earlier run folder of the same cohort (read-only, never copy), then the LDAP fallback, then STOP (see `grading-shared` Praxisabgabe-Modus). WÜ keeps the CWD requirement unchanged.
+- If any student email address is missing from the database, run the LDAP fallback first (`grading-shared`); only addresses still unresolved then stop immediately and present all unresolved names to the user; do not generate `EMAIL.json` until all emails are resolved; never generate a `null` or empty `mailto`.
 - Grading must use pure AI evaluation; scripting or automating the evaluation step is forbidden. Use sub-agents for large volumes of student submissions.
 
 ## Single Source of Truth
