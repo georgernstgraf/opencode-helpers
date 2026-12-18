@@ -3,7 +3,7 @@ type: Pitfalls
 title: Pitfalls
 description: Things that do not work, subtle bugs and non-obvious constraints.
 tags: [helpers, pitfalls]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-15T20:58:09Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T07:17:05Z }
 status: stable
 ---
 # Pitfalls

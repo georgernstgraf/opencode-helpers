@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Open tasks for the next session.
 tags: [helpers, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-15T20:58:09Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T07:17:05Z }
 status: stable
 ---
 Open tasks:
@@ -49,17 +49,25 @@ Open tasks:
        Unterverzeichnisse anlegen. Erledigt am 2026-12-08 durch die Regel
        „Per-user temp directory“ in `AGENTS.global.md` (`/tmp/opencode-<username>`,
        #146); das Verzeichnis trägt inzwischen Modus 1777.
-8. [ ] Folge #146 → #147: Die Skills `orchestration`, `repograde`,
+8. [x] Folge #146 → #147: Die Skills `orchestration`, `repograde`,
        `grading-shared`, `knowledge-assessment` und `knowledge-persistence`
        nennen noch `/tmp/opencode/...`. Auf das per-User-Verzeichnis
        (`/tmp/opencode-<username>`, Regel in `AGENTS.global.md`) umstellen.
+       Erledigt 2026-12-18 in #147 (`00658e9`); Guard `tests/test_tmpdir_paths.py`.
 9. [x] `pipeline-state.py` gegen fremde State-Files im geteilten per-User-
        `tmpdir` robust machen (Fund im Audit-Lauf #155, siehe PITFALLS).
        Erledigt 2026-12-15 in #158: `--repo/--issue` an allen State-Subkommandos,
        Einzeldatei-Fallback nur ohne Selektor, neues `archive`-Subkommando für
        Phase `closing` (Skill Phase 5 archiviert nach dem Close).
+10. [ ] Skills `repograde` und `knowledge-assessment` leiten Zwischendateien
+        nach `/tmp/opencode-<username>/`, legen das Verzeichnis aber nicht an
+        (Review-Befund #147, N1): `mkdir -p -m 700` vor den Roster-Schritt
+        setzen oder auf die Regel in `AGENTS.global.md` verweisen.
+11. [ ] `matura-diplom-koll/.opencode/skills/matura-grade/SKILL.md:73`
+        entpackt Abgaben noch nach `/tmp/opencode/...` (außerhalb #147, N4);
+        in jenem Repo auf das per-User-Verzeichnis umstellen.
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-18.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 

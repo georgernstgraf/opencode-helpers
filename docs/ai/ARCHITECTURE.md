@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Living structural map of the system.
 tags: [helpers, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-18T06:16:38Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-18T07:17:05Z }
 status: stable
 ---
 # Architecture
@@ -91,6 +91,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `tests/test_opencode_searxng.py` | MCP protocol (`initialize`/`tools/list`) and hermetic `tools/call` integration in a temp skill layout |
 | `tests/test_skill_links.py` | Every `](./…)` link in a `skills/*/SKILL.md` resolves to an existing sibling file |
 | `tests/test_commands.py` | Command layer guard: every `commands/*.md` has frontmatter `description` + non-empty body, and no checked-in `opencode.json` defines inline `commands.<name>.template` (drift source of #138) |
+| `tests/test_tmpdir_paths.py` | Guard: no `/tmp/opencode/` literal in `skills/**/*.md`, `docs/ai/PITFALLS.md` and `AGENTS.global.md`; non-empty file list |
 | `tests/test_issue_pipeline.py` | Issue pipeline guards: every `agents/*.md` pins `mode` and `model`, the reviewer is from another model family than the flash agents, the skill's model table matches the agent files; `pipeline-state.py` escalates at the fifth contested verdict, leaves a loop only on `approved`, refuses phase jumps without their precondition and rejects invalid verdicts without counting them; every state subcommand takes the explicit `--repo`/`--issue` selector with a single-file fallback, per-role `session --role R --id SES` records/replaces IDs, `archive` moves only a `closing` state into `issue-pipeline/archive/`; per-user temp directory (mode 700, fallback when the name belongs to another user) |
 
 ## Skills (`skills/`)
