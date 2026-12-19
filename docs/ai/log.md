@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-19
+* **Update**: #176 Reviewer-Kontext: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Lesedisziplin, Delta-Briefs, frisches Plan-Review), [ARCHITECTURE.md](ARCHITECTURE.md) issue-pipeline/tests rows, [STATE.md](STATE.md) to **closing**; code commit `2c69c82` (Reviewer-Agent, Skill, `ReviewerHygieneTest`).
+
 ## 2026-12-18
 * **Update**: #147 Migration auf `/tmp/opencode-<username>/` (`00658e9`): 5 Skills + `PITFALLS.md` migriert, Übergangssatz in `AGENTS.global.md` entfernt, Guard `tests/test_tmpdir_paths.py`; [HANDOFF.md](HANDOFF.md) Task 8 erledigt und Folge-Tasks 10/11 (N1/N4), [STATE.md](STATE.md) auf **closing**, [ARCHITECTURE.md](ARCHITECTURE.md) Tests-Tabelle ergänzt, [PITFALLS.md](PITFALLS.md) `generated.at` gebumpt.
 * **Update**: #160 Praxisabgabe-Modus: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Praxisabgabe-Modus + Ersatz-Gate `verify-practice-points.py`, Q1–Q5), updated [STATE.md](STATE.md) to **closing**, [DOMAIN.md](DOMAIN.md), [CONVENTIONS.md](CONVENTIONS.md) and [ARCHITECTURE.md](ARCHITECTURE.md); new gate + 27 hermetic tests. Implementation commits `b0643b2`, `4b76d9f`, `fc88802`.
