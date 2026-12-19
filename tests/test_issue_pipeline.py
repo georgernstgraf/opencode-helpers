@@ -121,6 +121,22 @@ class AgentPinTest(unittest.TestCase):
                              "deepseek/deepseek-flash", name)
 
 
+class ReviewerHygieneTest(unittest.TestCase):
+    """The reviewer costs its whole context on every tool round, so the agent
+    file pins reading discipline and phase 2 starts fresh after the sieve."""
+
+    def test_reviewer_carries_reading_discipline(self):
+        text = (AGENTS / (REVIEWER + ".md")).read_text(encoding="utf-8")
+        for needle in ("Lesedisziplin", "rg -n", "sed -n 'a,bp'",
+                       "git diff -U2", "git diff --stat"):
+            self.assertIn(needle, text)
+
+    def test_plan_review_starts_fresh_after_the_sieve(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        self.assertNotIn("skips its cold read", skill)
+        self.assertIn("never reused", skill)
+
+
 class TmpDirTest(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location("pipeline_state", SCRIPT)

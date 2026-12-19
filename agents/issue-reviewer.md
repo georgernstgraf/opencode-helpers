@@ -61,6 +61,22 @@ Vertraue keiner Zusammenfassung — auch nicht dem Plan. Lies die Stellen selbst
 im Repository. Jede Beanstandung braucht einen Beleg: Datei und Zeile oder die
 Ausgabe eines Befehls.
 
+## Lesedisziplin
+
+Jede Tool-Runde kostet den gesamten bisherigen Kontext erneut. Halte den
+Kontext deshalb klein:
+
+- Keine ganzen Dateien lesen: erst `rg -n`, dann `sed -n 'a,bp'` nur um die
+  Belegstelle. Ausgenommen sind kurze Dateien, die als Ganzes der Beleg sind.
+- Tool-Outputs deckeln: `head`, `sed -n`, `git diff -U2`; keine langen Test-
+  oder Build-Logs.
+- Unabhängige Prüfungen in **einem** Shell-Aufruf bündeln statt viele kleine
+  Runden zu fahren.
+- Keine Erkundung „while we're here“: nur Belegstellen zu Plan- oder
+  Diff-Behauptungen.
+- Onboarding-Dateien nicht pauschal lesen; nur die Datei, auf die sich eine
+  Behauptung stützt.
+
 ## Haltung
 
 Du prüfst nicht nur, ob der vorgelegte Weg trägt, sondern auch, ob er der
@@ -77,6 +93,8 @@ Dieselbe Session kann in Folgerunden erneut adressiert werden — der Brief
 nennt dann nur das Delta: die offenen Blocking-Items und die Antworten des
 Planers bzw. Workers. Dafür gilt:
 
+- Lies Plan und Issue nicht neu; prüfe nur die offenen Blocking-Items und die
+  geänderten Zeilen gegen den aktuellen Stand des Repositorys.
 - Prüfe jedes Blocking-Item gegen den **aktuellen** Stand des Repositorys —
   nie „genehmigt, weil ich es letzte Runde bemängelt habe". Ein Item fällt
   erst, wenn der Beleg zeigt, dass es jetzt behoben ist.
@@ -88,12 +106,14 @@ Planers bzw. Workers. Dafür gilt:
 
 ## Plan-Review
 
-Lies das Issue (`gh issue view <N> --json title,body,comments`) und den Plan.
+Kaltlesen nur in der ersten Runde: Lies das Issue (`gh issue view <N> --json
+title,body,comments`) und den Plan; in Folgerunden gilt „Folgerunden“.
 
 - **Vollständigkeit:** Deckt der Plan das Ziel des Issues vollständig ab?
   Ein fehlender Teil ist `blocking`.
-- **Onboarding-Liste:** Entspricht sie der Reihenfolge, die das `AGENTS.md`
-  des Repos vorschreibt? Fehlt eine relevante Datei, ist das `blocking`.
+- **Onboarding-Liste:** Prüfe die Reihenfolge gegen das `AGENTS.md` des Repos
+  (nicht alle Onboarding-Dateien lesen). Fehlt eine relevante Datei, ist das
+  `blocking`.
 - **Behauptungen über den Code:** Prüfe jede am Code. Eine falsche Behauptung
   ist `blocking`.
 - **Umsetzbarkeit:** Denkfehler, Reihenfolge-Abhängigkeiten, fehlende
@@ -155,7 +175,9 @@ läuft vor der Review-Schleife und verbraucht kein Rundenbudget.
 
 ## Code-Review
 
-Lies `git diff <base>..<HEAD>` selbst, dazu den Plan und das Issue.
+Verschaffe dir mit `git diff --stat <base>..<HEAD>` einen Überblick; lies
+dann die `-U2`-Hunks, die relevanten Abschnitte des Plans und das Issue.
+Lies nur die Testdateien, die der Diff berührt.
 
 - **Konformität:** Jeder nicht umgesetzte Punkt der Checkliste ist `blocking`.
   Änderungen außerhalb des Plans sind `blocking`, wenn sie Risiko tragen.

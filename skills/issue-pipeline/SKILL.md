@@ -60,8 +60,11 @@ $STATE show $TARGET   # prints the sessions map
 ```
 
 Default split: the planner and the worker keep one session across rounds —
-their context compounds. The reviewer starts **session A** at the Frage-Sieb
-(phase 1) and continues it through the plan-review loop; **session B** is
+their context compounds. The reviewer starts a fresh session for the
+Frage-Sieb (phase 1), recorded as `reviewer_a`, and does **not** carry it into
+the plan-review loop: phase 2 always starts a fresh reviewer session
+(replacing `reviewer_a`), so the plan review does not pay for the sieve's
+context. Within the plan-review loop the session is reused; **session B** is
 fresh for the code-review loop (see the Reviewer-B rule below for its one
 exception). Reviewer independence lives in the context it does not share:
 neither reviewer session ever sees the planner's or worker's context. Within a
@@ -76,7 +79,8 @@ re-verifies them against the current repository state (see
 | Planner (existing session) | `context.percent <= 30` |
 | Worker at phase-3 start | Planner session if `context.percent < 15`; otherwise a fresh worker session |
 | Worker (later rounds) | `context.percent <= 30` |
-| Reviewer A (Frage-Sieb + plan review) | `context.percent <= 30` |
+| Reviewer A (Frage-Sieb) | never reused — plan review always starts fresh |
+| Reviewer A (plan-review loop) | `context.percent <= 30` |
 | Reviewer B (code review) | Reviewer-A session if `context.percent < 15`; otherwise a fresh session B; later rounds `context.percent <= 30` |
 
 - Read the numbers with the `sessions` MCP: `sessions.status` for a known
@@ -200,12 +204,10 @@ closures together with the plan.
   acceptance). The sieve consumes no round budget (it runs before
   `$STATE enter $TARGET --phase plan_review`). Dropped questions appear in the user
   round as one transparency line each ("already settled — applying X
-  (source: …)"), overridable by typing a custom answer. Keep this reviewer
-  session: record it as `reviewer_a` (`$STATE session $TARGET --role
-  reviewer_a --id <ID>`); it is session A and continues into the plan-review
-  loop (phase 2), whose first round then skips its cold read — the issue and
-  onboarding files are already in context, along with the sieve's evidence
-  trail.
+  (source: …)"), overridable by typing a custom answer. Record the session as
+  `reviewer_a` (`$STATE session $TARGET --role reviewer_a --id <ID>`), but
+  keep it only for the sieve: phase 2 always starts a fresh reviewer session
+  so plan review does not carry the sieve's context.
 - **Question round (only when questions survive).** When the sieve leaves at
   least one `owner-decision` question, ask them all in one round (`question`
   tool) and append, as the last question of the same round, the ride-on
@@ -237,16 +239,16 @@ closures together with the plan.
 
 ## Phase 2 — Plan review (autonomous loop)
 
-Continue **session A** (`reviewer_a`) with the plan-review brief: the issue
-number and the plan file path. Before dispatching, check its fill as described
-in "Sessions": reuse it while the rule allows, otherwise dispatch a fresh
-reviewer session (replace `reviewer_a` in the state) with the full brief and
-point it at the prior verdict files in the working directory. If session A is
-gone — the orchestrator session was lost and resumed — try `sessions.find` for
-a reusable `reviewer_a` before starting fresh. The reviewer reads the repository itself — verifying each
-superseded-ticket claim against
-the actual issue; a wrong claim is blocking — and answers with a verdict in
-this exact shape:
+Start a **fresh reviewer session** — never continue the Frage-Sieb session —
+and record it as `reviewer_a` (replacing the sieve session). The brief
+carries only what the reviewer cannot look up: the issue number, the plan file
+path, the review mode Plan-Review and the plan anchors/claims to verify. If a
+plan-review session already exists from an earlier round, reuse it per the
+reuse table and continue with a delta brief. If the orchestrator session was
+lost and resumed, try `sessions.find` for a reusable plan-review session
+before starting fresh. The reviewer reads the repository itself — verifying
+each superseded-ticket claim against the actual issue; a wrong claim is
+blocking — and answers with a verdict in this exact shape:
 
 ```json
 { "verdict": "approved" | "objections",
@@ -264,9 +266,10 @@ $STATE verdict $TARGET --phase plan_review --file <verdict file>
 
 - `CONTINUE n/<budget>` — send every blocking item to the planner's **existing**
   session (its session ID), have it revise the plan file and answer each item,
-  then update the plan comment in place and continue **session A** with a
-  delta brief: the blocking items and the planner's per-item answers (see
-  "Folgerunden" in the reviewer agent file).
+  then update the plan comment in place and continue the **plan-review
+  session** with a delta brief: only the blocking item IDs and the planner's
+  per-item answers — no repeated plan, issue or history (see "Folgerunden" in
+  the reviewer agent file).
 - `APPROVED` — append the non-blocking suggestions to the plan as an optional
   section, update the plan comment, go to phase 3.
 - `ESCALATE` — stop the loop. Report the open blocking items to the user and
@@ -319,18 +322,20 @@ Once the code review loop is open, dispatch the **reviewer** as session B: if
 the `reviewer_a` session is idle and its fill is `< 15 %`, continue it;
 otherwise start a FRESH session B (it must not inherit session A's plan-review
 deliberations unless the 15 % rule explicitly reuses A). Record the resulting
-session as `reviewer_b`. Use the issue number, the plan file and the diff
-range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`). It
-checks test quality (forced execution, not a cached green), unnecessary
-complexity, and conformance to the plan's checklist. The reviewer is
+session as `reviewer_b`. The brief names the issue number, the plan file, the
+diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`),
+the changed files (`git diff --stat <base>..<HEAD>`), the touched test files
+and the plan's checklist. It checks test quality (forced execution, not a
+cached green), unnecessary complexity, and conformance to the plan's
+checklist. The reviewer is
 read-only by design: it reads tests and artifacts but runs no build.
 
 Register the verdict with `$STATE verdict $TARGET --phase code_review --file <file>`.
 
 - `CONTINUE n/<budget>` — send the blocking items to the worker's **existing**
   session; it fixes them in green follow-up commits and reports. Then
-  continue **session B** with a delta brief: the blocking items and the
-  worker's fix report with the commit SHAs.
+  continue **session B** with a delta brief: only the blocking item IDs and
+  the worker's fix report with the commit SHAs — no repeated plan or history.
 - `APPROVED` — run the post-flight sweep of the `orchestration` skill: in the
   touched repository `git status -sb` and `git log origin/main..HEAD`, kill
   stray processes, and run one forced, filtered aggregate verification against
