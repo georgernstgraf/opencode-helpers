@@ -248,8 +248,8 @@ It pins down the structure deterministically (checkbox-field count per question
 must be identical in Angabe, solutions file and every submission —
 Angabe = Lösung = Abgabe) and recomputes every total from the extracted marks
 against the student's `*_points.json`. Pass the scoring model that the
-solutions file defines (`--scoring penalty` for +1/−1 exams with
-question-minimum 0, `--scoring no-penalty` for the skill-default model).
+solutions file defines (`--scoring penalty` for the default +1/−1 exams with
+question-minimum 0, `--scoring no-penalty` only for old +1-only exams).
 
 - Exit 0 → proceed to the reports and aggregation.
 - Exit 1 → STOP. Re-examine the reported questions against the raw text

@@ -127,8 +127,8 @@ def recompute(marks, pattern, penalty=True):
     """Score one question from its marks vs the solution pattern.
 
     penalty=True: +1 correctly handled / -1 wrongly handled, floored at 0
-    (the +1/-1 exam model). penalty=False: +1 per correctly handled option,
-    0 otherwise (the skill-default model), no floor needed.
+    (the default +1/-1 exam model). penalty=False: +1 per correctly handled
+    option, 0 otherwise (legacy +1-only model), no floor needed.
     """
     if pattern is None:
         return None
@@ -175,7 +175,7 @@ def main():
                     default="penalty",
                     help="penalty: +1/-1 mit Frage-Minimum 0 (Standard der "
                          "+1/-1-Prüfungen); no-penalty: +1 je korrekt "
-                         "behandelter Option (Skill-Default)")
+                         "behandelter Option (Altmodell ohne Abzug)")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 

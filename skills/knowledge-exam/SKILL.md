@@ -161,9 +161,16 @@ abzugrenzen. Minimal-Commits sind Stunden-Anker, keine vollständige Abdeckung.
   as bracket lines (see "Answer-option format" below).
 - Each multiple-choice question is worth 4 points total.
 - Make the questions as unambiguous as possible, put enough context in.
-- Score multiple-choice questions per option: award 1 point for each option that
-  is handled correctly, whether it was correctly checked or correctly left
-  blank.
+- Score multiple-choice questions per statement with a penalty: **+1 point**
+  for each correctly handled statement (true statement checked, false statement
+  left blank) and **−1 point** for each wrongly handled statement (true
+  statement left blank, false statement checked); clamp each question to
+  **0–4 points** (a question cannot go negative). A `[-]` mark counts 0 for
+  that statement (neither +1 nor −1). This is the mandatory default: the old
+  +1-only model was unfair because with an even split of true and false
+  statements, marking any arbitrary half yielded ~50 % of the points.
+- State the scoring rule in the exam header so students know that wrong
+  handling costs a point and a question cannot go below 0.
 - For every multiple-choice question, explicitly allow students to mark `[-]`
   and briefly explain why they consider the answer ambiguous or
   context-dependent.
@@ -207,10 +214,12 @@ answer with letters out of habit:
 - Bei jeder Aussage steht eine leere Klammer `[ ]`. Ersetze sie durch `[x]`,
   wenn die Aussage zutrifft. Lass sie leer, wenn sie nicht zutrifft.
 - Hältst du eine Aussage für mehrdeutig, schreibe `[-]` und begründe das in
-  einem Satz unter der Frage.
-- Pro Frage können mehrere Aussagen zutreffen. Falsch angekreuzte Aussagen
-  kosten Punkte, korrekt leer gelassene bringen Punkte. Raten zahlt sich also
-  nicht aus.
+  einem Satz unter der Frage. Eine so markierte Aussage zählt 0 Punkte.
+- Pro Frage können mehrere Aussagen zutreffen. Für jede richtig behandelte
+  Aussage gibt es 1 Punkt (zutreffend angekreuzt bzw. nicht zutreffend leer
+  gelassen), für jede falsch behandelte Aussage 1 Punkt Abzug (zutreffend
+  leer gelassen bzw. nicht zutreffend angekreuzt). Pro Frage sind mindestens
+  0 und höchstens 4 Punkte möglich. Raten zahlt sich also nicht aus.
 - Erlaubte Hilfsmittel: keine.
 ```
 
@@ -221,6 +230,9 @@ For `Sie`-classes, switch to the formal form (`Ersetzen Sie …`, `Halten Sie �
 - Create `knowledge_<class>_<isodate>_solutions.md` in the same folder.
 - Keep the student-facing exam and the solution file separate.
 - Do not include the solutions in the student-facing exam file.
+- Start the solution file with a short `Wertung` block that spells out the
+  exact scoring rule (+1/−1 per statement, per-question 0–4, `[-]` = 0) and
+  the total points, matching the exam header.
 - Solution layout per MC question — **same number and same title as in the
   exam**, then only two things:
   1. one header line `Richtig: ☑ ☑ ☐ ☑` with exactly 4 marks, in the order of
@@ -263,12 +275,15 @@ Kriterien ist in der Praxis schon verletzt worden:
 - **Rater-Sicherheit:** Die erste Aussage einer Frage darf nicht (fast) immer
   richtig sein. Bei erkennbaren Mustern rotieren: wahre Aussage mit einer
   falschen Position tauschen (Text wandert, Lösungsmarkierung wandert mit).
-  Faustregel: blindes Ankreuzen (alles `[x]`, „immer die ersten drei") darf
-  nicht mehr als ~70 % bringen. Falsche Aussagen über die vier Positionen
-  verteilen, nicht geballt auf die letzte. Die Anzahl richtiger Aussagen je
-  Frage mischen (1–3), nicht alle Fragen mit „3 richtige".
-- **Wertung:** MC = 4 P; Summen der Freitext-Wertungs-Skizzen = Frage-Punkte;
-  Gesamtpunkte in Header und Footer identisch.
+  Faustregel: blindes Ankreuzen (alles `[x]`, alles leer, „immer die ersten
+  zwei/drei", beliebige Hälfte) darf im Erwartungswert nicht mehr als ~30 %
+  der MC-Punkte bringen. Falsche Aussagen über die vier Positionen verteilen,
+  nicht geballt auf die letzte. Die Anzahl richtiger Aussagen je Frage mischen
+  (1–3), sodass über alle Fragen etwa die Hälfte der Aussagen wahr ist — bei
+  deutlicher Schieflage bringt „alles leer" oder „alles ankreuzen" fast 50 %.
+- **Wertung:** MC = 4 P (je Aussage +1/−1, Frage-Minimum 0); Summen der
+  Freitext-Wertungs-Skizzen = Frage-Punkte; Gesamtpunkte in Header und Footer
+  identisch.
 - **Konsistenz Exam↔Solutions:** Fragennummerierung, Titel und Reihenfolge
   deckungsgleich; Kopfzeile `Richtig: …` und Positionsliste stimmen in Anzahl,
   Reihenfolge und Marke exakt überein (die Aussagen werden in der Lösung nicht
@@ -322,8 +337,9 @@ im `-T`-Repo).
       Lehrstoff ("offen") are reported.
 - [ ] `knowledge_<class>_<isodate>.md` and
       `knowledge_<class>_<isodate>_solutions.md` exist in the cohort folder of
-      the `-T` repo, with the required question counts and scoring (MC = 4 P,
-      free-form = 15 P with matching totals).
+      the `-T` repo, with the required question counts and scoring (MC = 4 P
+      via +1/−1 per statement with per-question minimum 0, free-form = 15 P
+      with matching totals).
 - [ ] The Quality Gate ran and passed: format linter green, no rater pattern,
       exam↔solutions consistent, no duplicate fact, Du/Sie consistent, real
       umlauts.

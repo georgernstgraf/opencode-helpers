@@ -342,7 +342,8 @@ files or correct scores:
    models: `--scoring penalty` (default: +1 correctly handled / −1 wrongly
    handled, per-question minimum 0, `[-]` = 0 — the +1/−1 exam model) and
    `--scoring no-penalty` (+1 per correctly handled option, 0 otherwise — the
-   skill-default model). The model MUST match what the solutions file defines.
+   legacy +1-only model, only for old exams). The model MUST match what the
+   solutions file defines.
 
 Boundary rules (how this stays compatible with pure AI evaluation):
 
