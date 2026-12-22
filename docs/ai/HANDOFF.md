@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Open tasks for the next session.
 tags: [helpers, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-18T07:17:05Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T02:55:49Z }
 status: stable
 ---
 Open tasks:
@@ -66,8 +66,16 @@ Open tasks:
 11. [ ] `matura-diplom-koll/.opencode/skills/matura-grade/SKILL.md:73`
         entpackt Abgaben noch nach `/tmp/opencode/...` (außerhalb #147, N4);
         in jenem Repo auf das per-User-Verzeichnis umstellen.
+12. [ ] #174 Folge: `skills/issue-pipeline/SKILL.md` lässt beim leeren
+        Frage-Sieb die Nutzerrunde ganz aus („Empty sieve → automatic
+        ride-on … there is NO user round“), während projektspezifische
+        Konventionen (z. B. `polished-recognition` CONVENTIONS.md:400-402 /
+        AGENTS.md:107, Endplanungsstand 2026-12-21, `6b6c95f`) vor der
+        Umsetzung eine Owner-Freigabe mit dem finalen Planstand verlangen.
+        Die Runde mit der Ride-on/Veto-Frage darf auch bei leerem Sieb nicht
+        ausfallen, wenn das Projekt Endplanungsstand verlangt.
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-22.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 
