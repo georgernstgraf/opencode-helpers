@@ -43,11 +43,12 @@ jede Aussage dieses Skills nachzulesen ist:
 | `index.html` | Landing Page mit `<div id="lesson-index">` |
 | `.github/workflows/pages.yml` | Deploy: `index.html`, `assets/`, `unterricht/` |
 | `Unterlagen/check-links.sh` | Vorlage für die Manifest-Probe (Skript nicht kopieren) |
-| `docs/ai/DECISIONS.md`, `docs/ai/PITFALLS.md` | ADR „2026-12-16: Docs-Sidebars aus Lesson-Manifest“ und die #65-Einträge |
+| `docs/ai/DECISIONS.md`, `docs/ai/PITFALLS.md` | ADR „2026-12-16: Docs-Sidebars aus Lesson-Manifest“ und die #65-/#67-Einträge |
 
-Stand 2026-12-22 wird das Muster parallel in GRG-SWP (#16), GRG-INFI (#29)
-und GRG-WMC (#21) ausgerollt; für Repo-Details gilt jeweils GRG-PMM bzw. das
-jeweilige Repo selbst.
+Stand 2026-12-22 ist das Muster in GRG-SWP (#16), GRG-INFI (#29) und
+GRG-WMC (#21) ausgerollt; die Null-Schutz-Korrektur für die Landing Page
+(#67) ist in allen vier Repos identisch übernommen (GRG-INFI #30, GRG-WMC
+#22). Für Repo-Details gilt jeweils GRG-PMM bzw. das jeweilige Repo selbst.
 
 ## Herkunfts-Regel
 
@@ -220,13 +221,13 @@ Pro Repo ein eigener Serverport (parallele Rollouts kollidieren sonst).
 
 | # | Prüfung | Erwartung |
 |---|---|---|
-| 1 | Landing `/` | `#site-nav-toggle` vorhanden, `#page-toc-toggle` nicht vorhanden |
+| 1 | Landing `/` | `#site-nav-toggle` vorhanden, `#page-toc-toggle` nicht vorhanden; Klick auf `#site-nav-toggle`: `#site-nav.open` wahr und `:modal`, die Navigation zeigt so viele Links wie Lessons, keine Ausnahme/Konsolenfehler |
 | 2 | Landing-Liste | `#lesson-index` zeigt alle Gruppen in Manifest-Reihenfolge und genau so viele Links wie Lessons |
 | 3 | Lesson-Seite | beide Toggles vorhanden; die Navigation zeigt genau ein `a[aria-current="page"]`, und zwar die aktuelle Lesson |
 | 4 | Lesson-Seite, ≡ | `#page-toc` ist offen und `:modal`; die Anzahl der TOC-Einträge entspricht den `h2`/`h3` der Seite (ohne `.quiz-badge`) |
 | 5 | Bedienung | Esc, ✕ und Klick neben das Panel schließen; nur ein Panel gleichzeitig offen; der Fokus kehrt zum Toggle zurück |
 | 6 | TOC-Link | Klick springt zum Abschnitt und schließt das Panel; der Scrollspy setzt `aria-current="location"` |
-| 7 | 375 px | Toggles als Sticky-Leiste oben, bedienbar; `documentElement.scrollWidth === innerWidth` |
+| 7 | 375 px | Toggles als Sticky-Leiste oben, bedienbar; kein horizontaler Überlauf: `documentElement.scrollWidth <= clientWidth` (geschlossen `scrollWidth === clientWidth`) |
 | 8 | 1440 px | Panels liegen als feste Spalten links und rechts; die Lesespalte bleibt bei zugeklappten Panels unverändert |
 | 9 | Hell und Dunkel | Panels, Backdrop und Markierungen lesbar (System-Dunkelmodus und Toggle prüfen) |
 | 10 | Seiten außerhalb | eine Lesson-Kopie im Kohortenordner (falls vorhanden) hat **keine** Toggles |
@@ -237,6 +238,14 @@ Top-Layer-Aussagen am DOM prüfen (`:modal`, `document.activeElement`),
 **nicht** am Screenshot: Headless-Screenshots malen fixe Elemente über einen
 offenen Dialog.
 
+Überlauf-Erwartung: `scrollWidth === innerWidth` gilt nur ohne sichtbare
+Scrollleiste (`clientWidth === innerWidth`, z. B. `--hide-scrollbars`). Bei
+einer klassischen Scrollleiste ist `clientWidth = innerWidth - 15px`, und bei
+offenem Panel reserviert `scrollbar-gutter: stable` diesen Gutter weiter —
+dann ist `scrollWidth` um die Scrollbreite kleiner als `innerWidth`, ohne
+Überlauf. Kein Überlauf heißt `scrollWidth <= clientWidth` (weicher:
+`<= innerWidth`) bzw. geschlossen `scrollWidth === clientWidth`.
+
 ### Live nach dem Deploy
 
 `assets/nav.js`, `assets/lessons.js` und die Landing Page liefern von der
@@ -245,6 +254,28 @@ Live-URL HTTP 200; die Landing-Liste rendert; auf einer Lesson-Seite öffnen
 
 ## Fallstricke
 
+- **Landing Page mit nur einem Panel braucht den Null-Schutz im
+  Klick-Handler:** Auf der Landing Page (und auf `beispiele/<slug>`) gibt es
+  kein TOC-Panel; `panelVerdrahten` bekommt als „anderes“ Panel
+  `{ dialog: null }`. Ohne die Prüfung `anderes && anderes.dialog &&
+  anderes.dialog.open` wirft der Klick auf ☰ einen `TypeError` vor
+  `showModal()` — Symptom: `#site-nav.open` bleibt `false`, das Menü öffnet
+  nie (nur `IST_LANDING`-Seiten; Lesson-Seiten mit beiden Panels sind
+  unauffällig). Ursache im ersten Skill-Stand: die Verifikation prüfte auf
+  der Landing Page nur das Vorhandensein der Toggles, nicht den Klick — die
+  Prüfung 1 der Tabelle klickt deshalb auf `#site-nav-toggle` und verlangt
+  `#site-nav.open`, `:modal`, die Linkzahl = Lesson-Zahl und keine Ausnahme.
+  Belege: GRG-PMM `docs/ai/PITFALLS.md` (#67) und GRG-WMC
+  `docs/ai/PITFALLS.md` (#21, #22).
+- **`scrollWidth === innerWidth` täuscht bei klassischer Scrollleiste und
+  offenem Panel:** Headless-Chrome unter Linux reserviert 15 px Scrollbar
+  (`clientWidth = innerWidth - 15`); mit `--hide-scrollbars` ist
+  `innerWidth = clientWidth`, aber bei offenem Panel (`html.site-locked`,
+  `scrollbar-gutter: stable`) bleibt der Gutter reserviert — `scrollWidth`
+  misst dann 1425 statt 1440 (geschlossen 1440 = 1440), kein Überlauf.
+  Korrekt ist `scrollWidth <= clientWidth` (geschlossen gleich
+  `clientWidth`); Gleichheit mit `innerWidth` nicht bei offenem Panel
+  verlangen. Beleg: GRG-WMC `docs/ai/PITFALLS.md` (#21).
 - **Drucken mit offenem Panel schneidet nach Seite 1 ab:** Der Scroll-Lock
   setzt `overflow: hidden` am `<html>`; die `@media print`-Regel muss ihn
   zurücksetzen (`html.site-locked { overflow: visible; scrollbar-gutter: auto }`)
