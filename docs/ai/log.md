@@ -1,6 +1,7 @@
 # Persistence Log
 
 ## 2026-12-22
+* **Update**: #178 Nachtrag Skill `lernplattform` (`5e7fe04`): rollout status "ausgerollt", Landing verification clicks `#site-nav-toggle`, overflow expectation `scrollWidth <= clientWidth`, two new Fallstricke (single-panel landing null guard; scrollbar measurement); updated [STATE.md](STATE.md) (#178 still **closing**).
 * **Update**: #178 Neuer Skill `lernplattform` (`a0e56f3`): Added 1 entry to [DECISIONS.md](DECISIONS.md), a Skill row to [ARCHITECTURE.md](ARCHITECTURE.md), a Single-Source bullet to [CONVENTIONS.md](CONVENTIONS.md), and moved [STATE.md](STATE.md) to **closing**; `create-lesson` and README DE/EN link the new skill.
 
 ## 2026-12-19
