@@ -3,14 +3,16 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-19T12:01:53Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:47:35Z }
 status: stable
 ---
 # Project State
 
-Current status as of 2026-12-19.
+Current status as of 2026-12-22.
 
 ## Current Focus
+**Neuer Skill `lernplattform` (#178, 2026-12-22) — CLOSING:** Das Webauftritt-Muster der Unterrichts-Repos lebt jetzt als eigener Skill `skills/lernplattform/SKILL.md` (Wozu/wann, Das Muster, Herkunfts-Regel, Ist-Aufnahme, Rollout in Schritten, Stellschrauben je Repo, Verifikation, Fallstricke, Done when) statt nur im Code von GRG-PMM. Referenz bleibt GRG-PMM; keine Zweitkopie von `nav.js`/CSS, `nav.js` ab `(function () {` byte-identisch. `create-lesson` verweist im Lernplattform-Abschnitt auf den Skill (ein Repo ohne Manifest wird beim Lesson-Bau nicht migriert, der Navigator-Weg gilt weiter); README DE/EN Skill-Tabellen um `lernplattform` ergänzt. Verifikation: 242 Tests grün (inkl. `test_skill_frontmatter`/`test_skill_links`), `okf-check` Exit 0. Implementation `a0e56f3` plus dieser Persistenz-Commit. Der Issue schließt mit diesem Commit.
+
 **Reviewer-Kontext klein halten (#176, 2026-12-19) — CLOSING:** `agents/issue-reviewer.md` trägt eine Lesedisziplin (gezielte `rg`/`sed`-Belegstellen, gedeckelte Outputs, gebündelte Shell-Prüfungen, Delta-Folgerunden, Onboarding nur bei Belegbedarf, Code-Review über `git diff --stat` + `-U2`-Hunks). `issue-pipeline`-Skill: Plan-Review startet immer frisch nach dem Frage-Sieb, Briefs nennen Plan-Anker bzw. `base`/`--stat`/berührte Testdateien, Delta-Briefs nur Item-IDs + Antworten. Guard `ReviewerHygieneTest` in `tests/test_issue_pipeline.py`; Suite grün (28 Pipeline-Tests, 240 gesamt). Implementation `2c69c82` plus dieser Persistenz-Commit. Mechanisches Vorprüfskript bewusst separat verschoben. Der Issue schließt mit diesem Commit.
 
 **Migration der restlichen Skills auf das per-User-Temp-Verzeichnis (#147, 2026-12-18) — CLOSING:** `skills/orchestration`, `skills/repograde`, `skills/grading-shared`, `skills/knowledge-assessment` und `skills/knowledge-persistence` nennen nicht mehr `/tmp/opencode/...`, sondern `/tmp/opencode-<username>/`; `docs/ai/PITFALLS.md:262` (`roster.tsv`) nachgezogen; der veraltete Übergangssatz in `AGENTS.global.md` entfernt. Neuer hermetischer Guard `tests/test_tmpdir_paths.py` verbietet `/tmp/opencode/` in `skills/**/*.md`, `docs/ai/PITFALLS.md` und `AGENTS.global.md` (16 Fundstellen vor, 0 nach der Migration). Vom Issue abgedeckt: Scope-Kommentar zu `PITFALLS.md`. Pipeline: Plan-Review approved (Runde 1), Code-Review approved (Runde 1), Frage-Sieb ohne Owner-Fragen (ride-on). Verifikation: Suite 240 Tests grün, `okf-check` Exit 0. Implementation `00658e9` plus dieser Persistenz-Commit. Offene Folgearbeiten (HANDOFF 10/11): Verzeichnis-Anlage in den Skill-Snippets, `matura-diplom-koll`-Altpfad. Der Issue schließt mit diesem Commit.

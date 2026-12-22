@@ -3,13 +3,20 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-19T12:01:53Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:47:35Z }
 status: stable
 ---
 # Architectural Decisions
 
 Records architectural and technical decisions with rationale.
 Each entry documents WHAT was decided and WHY.
+
+## 2026-12-22: Lernplattform-Muster als eigener Skill `lernplattform` (#178)
+- **Choice**: Das Webauftritt-Muster (Lesson-Manifest `assets/lessons.js`, Docs-Sidebars `assets/nav.js`, Loader-Reihenfolge, CSS-Block in `assets/lesson.css`, Landing Page `#lesson-index`, Pages-Deploy) und das Rollout-Rezept leben als Skill `skills/lernplattform/`; GRG-PMM bleibt Referenz-Implementierung, `nav.js` wird ab `(function () {` byte-identisch übernommen, Änderungen am Muster entstehen zuerst in GRG-PMM. Kein Code/CSS im Skill. `create-lesson` verweist im Abschnitt „Lernplattform“ auf den Skill; ein Repo ohne Manifest wird beim Lesson-Bau nicht migriert (Navigator-Weg bleibt), der Rollout ist ein eigener Auftrag. README DE/EN führen den Skill.
+- **Reason**: Bisher lebte das Muster nur im Code von GRG-PMM; `create-lesson` nannte Manifest und Docs-Panels, beschrieb aber weder Aufbau noch Ausrollen. Der Skill macht das Muster auf weitere Unterrichts-Repos (Stand 2026-12-22: GRG-SWP #16, GRG-INFI #29, GRG-WMC #21) ausrollbar, ohne Code zu duplizieren.
+- **Considered**: Muster in `create-lesson` integrieren (verworfen — Lesson-Inhalte und Repo-Infrastruktur sind getrennte Branches, `create-lesson` würde gesprawlt); Code-Kopie im Skill (verworfen — driftet gegen GRG-PMM, Single Source of Truth).
+- **Tradeoff**: Der Skill beschreibt Stellschrauben je Repo (Negative-Margin, Schrift-Stacks, `.baustein`, Touch-Ziel, Einrückung, Bootstrap-Nachrüsten) und erwartete Browser-Werte; er muss wie alle Skills gepflegt werden. Die drei Rollout-Issues werden nur als Stand 2026-12-22 genannt, Details stehen in GRG-PMM.
+- **Issue**: #178 (`a0e56f3`)
 
 ## 2026-12-18: Praxisabgabe-Modus für knowledge-assessment + Ersatz-Gate (#160)
 - **Choice**: `knowledge-assessment` kennt jetzt zwei Modi: Modus A Knowledge-Check (Checkbox-Abgaben, Gate `verify-knowledge-points.py` vor der Aggregation) und Modus B **Praxisabgabe** (generisch: Ordner-Abgabe gegen eine Lösungsdatei mit Punkteschlüssel; Net.FX-Export als dokumentierte Ausprägung: Abgabeordner `pmm00XX (Vorname Nachname)`, `settings.ini`-Lehrpersonenkonto ausschließen, `.LOG/`/`vorbereitung/` nicht werten). Neues stdlib-Gate `skills/grading-shared/verify-practice-points.py` (read-only, Exit 0/1, `--max`, `--quiet`) prüft die Kette Sidecar (`kind: homework` + `title`) == `GRADINGS.md`-Spaltensumme/`Gesamt` == E-Mail-Satz `insgesamt X von Y Punkten` == `EMAIL.json`-Objektmenge == `noten.tsv` (kaufmännisch gerundet); **nie** `verify-knowledge-points.py` im Praxisabgabe-Modus. Gate läuft nach `aggregate-emails.py` und `emit-grade-tsv.py --write` vor dem Commit; nach jeder Artefakt-Korrektur zuerst Aggregation/TSV neu, dann Gate (B1).

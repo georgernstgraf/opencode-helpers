@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-22
+* **Update**: #178 Neuer Skill `lernplattform` (`a0e56f3`): Added 1 entry to [DECISIONS.md](DECISIONS.md), a Skill row to [ARCHITECTURE.md](ARCHITECTURE.md), a Single-Source bullet to [CONVENTIONS.md](CONVENTIONS.md), and moved [STATE.md](STATE.md) to **closing**; `create-lesson` and README DE/EN link the new skill.
+
 ## 2026-12-19
 * **Update**: #176 Reviewer-Kontext: Added 1 entry to [DECISIONS.md](DECISIONS.md) (Lesedisziplin, Delta-Briefs, frisches Plan-Review), [ARCHITECTURE.md](ARCHITECTURE.md) issue-pipeline/tests rows, [STATE.md](STATE.md) to **closing**; code commit `2c69c82` (Reviewer-Agent, Skill, `ReviewerHygieneTest`).
 
