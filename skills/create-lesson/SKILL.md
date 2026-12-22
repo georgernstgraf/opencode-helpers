@@ -89,6 +89,11 @@ der Lernplattform verlinkt.
   (Titel + Ein-Zeiler). Beide Wege: **nur** `unterricht/`-Ziele;
   bestehende Blöcke/Einträge ergänzen, nicht umsortieren; fehlt der
   passende Block, einen anlegen.
+- **Der Muster-Rollout ist ein eigener Auftrag:** Ein Repo ohne Manifest
+  wird beim Lesson-Bau **nicht** migriert — der Navigator-Weg gilt dort
+  weiter. Lesson-Manifest, Docs-Seitenleisten (`assets/nav.js`), Landing
+  Page und Deploy-Muster richtet der `lernplattform`-Skill ein bzw. rollt
+  sie auf weitere Repos aus.
 - Das Deployment läuft über `.github/workflows/pages.yml` und kopiert nur
   `index.html`, `assets/` und `unterricht/` (rsync) in die Site. Fehlt der
   Workflow, einmal nach dem Vorbild des Repos (bzw. GRG-INFI/GRG-PMM) anlegen.
