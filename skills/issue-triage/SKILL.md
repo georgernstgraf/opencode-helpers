@@ -315,10 +315,21 @@ Kurzer Absatz (Automation-Output):
 Der Automation-Eintrag ist Laufzeit-Zustand des OpenCode-Service (nicht
 versionierbar) und wird einmalig auf dem Host angelegt — **Aktivierung nur
 für `polished-recognition`** (keine Automation für `opencode-helpers`).
-Der Eintrag läuft im Verzeichnis des Repo-Klons:
+Der Eintrag läuft im Verzeichnis des Repo-Klons. Zuerst eine Eltern-Session
+in diesem Verzeichnis anlegen (die Runtime verlangt für ein Prompt-Ziel mit
+`subagent` eine Eltern-Session; ohne `sessionID` antwortet die API mit
+„A prompt to a subagent needs a session to be its parent"), dann den
+Automation-Eintrag mit deren `sessionID` anlegen:
 
 ```bash
+opencode api post /api/session --data '{
+  "title": "polished-recognition — daily issue triage",
+  "location": {"directory": "/home/georg/repos/georgernstgraf/polished-recognition"}
+}'
+# -> data.id = ses_...
+
 opencode api post /api/experimental/automation --data '{
+  "sessionID": "ses_...",
   "directory": "/home/georg/repos/georgernstgraf/polished-recognition",
   "name": "polished-recognition — daily issue triage",
   "trigger": {"type": "cron", "cron": "0 4 * * *", "tz": "Europe/Vienna"},

@@ -74,8 +74,16 @@ Open tasks:
         Umsetzung eine Owner-Freigabe mit dem finalen Planstand verlangen.
         Die Runde mit der Ride-on/Veto-Frage darf auch bei leerem Sieb nicht
         ausfallen, wenn das Projekt Endplanungsstand verlangt.
+13. [ ] #336 Folge (Stufe 2, bewusst nicht in #336 gebaut): Tagesautomatik
+        für die **Umsetzung** eines `ready to ride on`-Tickets durch
+        Plan-Review **und** Code-Review. Owner-Entscheid Q5: „ohne
+        Zeitspanne, einfach wenn der Owner findet, die Zeit ist reif“ —
+        keine Wartezeit-Frist, keine automatische Zeitschwelle; der Owner
+        signalisiert die Reife (Bestätigung/Kommentar oder Label-Aktion).
+        Offene PRs werden im Tageslauf nur berichtet; eine PR-Behandlung
+        (planen/labeln) ist eine spätere Phase.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-25.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 

@@ -139,6 +139,15 @@ From the approved plan to the close it runs without asking. Without a number,
 Natural language: "issue pipeline", "run the pipeline for issue N"
   → load and execute the `issue-pipeline` skill.
 
+**Issue Triage** — daily, unattended triage run for a GitHub repo: the
+`issue-labeler` agent runs `issue-triage` (planner, question sieve, and the
+autonomous plan-review loop before `ready to ride on`) and labels new tickets
+`ready to ride on` or `open questions`. It never implements or closes. The
+daily timer (host-local OpenCode automation, 04:00 Europe/Vienna) starts the
+same agent. Natural language: "issue triage", "täglicher Triage-Lauf",
+"Issues labeln", "triage die offenen Issues von <repo>"
+  → load and execute the `issue-triage` skill.
+
 ## Skill Source Rule
 
 This repo is the **single global skill source** (linked via `~/.config/opencode/skills`).

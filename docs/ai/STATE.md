@@ -8,9 +8,32 @@ status: stable
 ---
 # Project State
 
-Current status as of 2026-12-22.
+Current status as of 2026-12-25.
 
 ## Current Focus
+**Täglicher Issue-Triage-Lauf (#336, 2026-12-25) — CLOSING:** Neuer beworbener Skill
+`skills/issue-triage/SKILL.md` und Subagent `agents/issue-labeler.md`
+(`deepseek/deepseek-flash`) führen für offene GitHub-Tickets Phase 1 der
+Issue-Pipeline aus (Planner, Frage-Sieb, Plan-Review-Loop mit frischer Session,
+Delta-Briefs, max. 5 Runden), posten genau einen Marker-Kommentar
+(`<!-- issue-triage-plan -->`, in place aktualisiert) und setzen genau ein Label:
+`ready to ride on` oder `open questions` (Deckel `MAX_NEW_ISSUES_PER_RUN = 5`,
+älteste zuerst; Fremd-Autoren- und `epic`-Tickets immer `open questions`;
+Owner-only-Rückweg mit voller Sieb+Plan-Review-Kette; End-of-Run-Integritätscheck).
+Kein Code, kein Commit, kein Close, kein `issue-worker`; Test-Guard
+`tests/test_issue_triage.py` pinnt Permissions, Labels, Marker, Rückweg und
+Automation-Payload. Host-lokal auf think (nicht in Git): Labels im Tracker
+`polished-recognition` und Automation `aut_2af0cb3b6001zgI7GK6SWR567j`
+(`cron 0 4 * * *`, Europe/Vienna, `subagent: issue-labeler`,
+`model: deepseek/deepseek-flash`, Eltern-Session `ses_d50f35593ffeN3gQJ2FUvRoLFP`)
+— nur für `polished-recognition`, keine Automation für `opencode-helpers`.
+Verifikation: 16 Triage-Tests + Gesamt-Suite 258 grün; Smoke-Run (runCount 1)
+erfasste #129/#130/#332 `open questions` und #330/#336 `ready to ride on`
+(Integritätszeilen leer, kein Close); Idempotenz-Run (runCount 2) „Nichts zu tun";
+#336 vor dem Close von Triage-Kommentar und -Label bereinigt. Implementation
+`71e5fe6` plus Doku-Commit. Folgearbeit (Stufe 2, nicht gebaut): HANDOFF-Task 13.
+Der Issue schließt mit dem Orchestrator-Close.
+
 **Neuer Skill `lernplattform` (#178, 2026-12-22) — CLOSING:** Das Webauftritt-Muster der Unterrichts-Repos lebt jetzt als eigener Skill `skills/lernplattform/SKILL.md` (Wozu/wann, Das Muster, Herkunfts-Regel, Ist-Aufnahme, Rollout in Schritten, Stellschrauben je Repo, Verifikation, Fallstricke, Done when) statt nur im Code von GRG-PMM. Referenz bleibt GRG-PMM; keine Zweitkopie von `nav.js`/CSS, `nav.js` ab `(function () {` byte-identisch. `create-lesson` verweist im Lernplattform-Abschnitt auf den Skill (ein Repo ohne Manifest wird beim Lesson-Bau nicht migriert, der Navigator-Weg gilt weiter); README DE/EN Skill-Tabellen um `lernplattform` ergänzt. **Nachtrag `5e7fe04` nach dem Ausrollen (GRG-SWP #16, GRG-INFI #29/#30, GRG-WMC #21/#22, GRG-PMM #67):** Ausrollstand im Skill auf „ausgerollt“ korrigiert; Verifikationszeile „Landing“ prüft jetzt den **Klick** auf `#site-nav-toggle` (`#site-nav.open`, `:modal`, Linkzahl = Lesson-Zahl, keine Ausnahme), weil die Toggle-Existenz allein den fehlenden Null-Schutz für das zweite Panel (`{ dialog: null }`) nicht erkannte; Überlauf-Erwartung auf `scrollWidth <= clientWidth` korrigiert (`=== innerWidth` gilt nur ohne sichtbare Scrollleiste, bei offenem Panel reserviert `scrollbar-gutter: stable` den Gutter); zwei Fallstricke (Landing Page mit nur einem Panel, Scrollleisten-Messung) mit Verweisen auf GRG-PMM `docs/ai/PITFALLS.md` (#67) und GRG-WMC `docs/ai/PITFALLS.md` (#21, #22). Verifikation: 242 Tests grün (inkl. `test_skill_frontmatter`/`test_skill_links`), `okf-check` Exit 0. Implementation `a0e56f3`, Persistenz `f47b96a`, Nachtrag `5e7fe04` plus dieser Persistenz-Commit. Der Issue schließt mit diesem Commit.
 
 **Reviewer-Kontext klein halten (#176, 2026-12-19) — CLOSING:** `agents/issue-reviewer.md` trägt eine Lesedisziplin (gezielte `rg`/`sed`-Belegstellen, gedeckelte Outputs, gebündelte Shell-Prüfungen, Delta-Folgerunden, Onboarding nur bei Belegbedarf, Code-Review über `git diff --stat` + `-U2`-Hunks). `issue-pipeline`-Skill: Plan-Review startet immer frisch nach dem Frage-Sieb, Briefs nennen Plan-Anker bzw. `base`/`--stat`/berührte Testdateien, Delta-Briefs nur Item-IDs + Antworten. Guard `ReviewerHygieneTest` in `tests/test_issue_pipeline.py`; Suite grün (28 Pipeline-Tests, 240 gesamt). Implementation `2c69c82` plus dieser Persistenz-Commit. Mechanisches Vorprüfskript bewusst separat verschoben. Der Issue schließt mit diesem Commit.

@@ -8,7 +8,7 @@ status: stable
 ---
 # Architecture
 
-Living structural map of the system as of 2026-12-22.
+Living structural map of the system as of 2026-12-25.
 Overwritten when structural changes occur during a session.
 
 ## Overview
@@ -29,6 +29,7 @@ persisted to a structured set of knowledge files in `docs/ai/`.
 |-------|---------|-------|
 | `lehrplan-annotator` | Authors the Erläuterungs-Ebene (KM-Überblicke, Lernziel- und Lehrstoff-Erläuterungen as blockquote annotations) for HTL curriculum extracts per the `lehrplan` skill's quality criteria; law text stays untouched | `cortecs/glm-5.3#high` (non-flash — explanation authoring needs the strongest language model) |
 | `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict issues that are stale for 30 days without an owner objection, and does nothing else; read-only outside its own memory | `deepseek/deepseek-flash` |
+| `issue-labeler` | Daily issue triage run for a GitHub repo: runs phase 1 of the issue pipeline (planner, question sieve, optional plan review before `ready to ride on`), posts the marker plan comment and sets exactly one label (`ready to ride on` or `open questions`); never implements, commits or closes | `deepseek/deepseek-flash` |
 | `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `deepseek/deepseek-flash` |
 | `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `zai-coding-plan/glm-5.4` (another model family than the flash agents) |
 | `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `deepseek/deepseek-flash` |
@@ -93,6 +94,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `tests/test_commands.py` | Command layer guard: every `commands/*.md` has frontmatter `description` + non-empty body, and no checked-in `opencode.json` defines inline `commands.<name>.template` (drift source of #138) |
 | `tests/test_tmpdir_paths.py` | Guard: no `/tmp/opencode/` literal in `skills/**/*.md`, `docs/ai/PITFALLS.md` and `AGENTS.global.md`; non-empty file list |
 | `tests/test_issue_pipeline.py` | Issue pipeline guards: every `agents/*.md` pins `mode` and `model`, the reviewer is from another model family than the flash agents, the skill's model table matches the agent files; `pipeline-state.py` escalates at the fifth contested verdict, leaves a loop only on `approved`, refuses phase jumps without their precondition and rejects invalid verdicts without counting them; every state subcommand takes the explicit `--repo`/`--issue` selector with a single-file fallback, per-role `session --role R --id SES` records/replaces IDs, `archive` moves only a `closing` state into `issue-pipeline/archive/`; per-user temp directory (mode 700, fallback when the name belongs to another user); reviewer reading discipline and fresh plan review after the sieve (#176) |
+| `tests/test_issue_triage.py` | Daily triage guards: `agents/issue-labeler.md` is a flash subagent whose permission order keeps edit under `/tmp/opencode-*/**`, denies destructive `gh` commands after `gh *` allow, blocks non-PATCH `gh api`, allows git only read/sync (no `git *`, no push/commit) and allows exactly `issue-planner`/`issue-reviewer`; `skills/issue-triage/SKILL.md` pins both labels, the marker comment, `MAX_NEW_ISSUES_PER_RUN = 5`, foreign-author/epic rules, the plan-review loop, the owner-only return path with sieve + plan review, the end-of-run integrity check and the host-local automation payload |
 
 ## Skills (`skills/`)
 
@@ -113,6 +115,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `knowledge-persistence` | Persist session context into structured docs/ai/ knowledge files; **always ends with its own commit + push** of the knowledge files (issue-referenced; `svn ci` in SVN), never closes issues | `/knowledge-persist` or natural language triggers ("persist knowledge") |
 | `orchestration` | Scope-gated coordination for large work: decompose into sub-issues, delegate implementation to sub-agents, verify behind a hard test gate | Natural language ("large", multi-session work) |
 | `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment, supersession sweep over open tickets), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close — phase 5 also closes the user-approved superseded tickets with referencing comments. The loop cap of five rounds, the phase order, the explicit `--repo`/`--issue` state selector, the per-role `sessions` map and `archive` live in `scripts/pipeline-state.py`, not in the model's memory; session reuse limits (30 % / 15 % with round-boundary rotation guard; since #176 plan review always starts a fresh reviewer session, the Frage-Sieb session is not carried over) live in the skill and consult the read-only `sessions` MCP; the reviewer keeps its context small via reading discipline (targeted `rg`/`sed` excerpts, capped outputs, bundled shell checks) and delta-only follow-up briefs | `/issue <N>` or natural language ("issue pipeline") |
+| `issue-triage` | Daily, unattended triage run for a GitHub repo: reuses phase 1 (planner, Frage-Sieb, autonomous plan-review loop before `ready to ride on`), posts exactly one marker plan comment (`<!-- issue-triage-plan -->`) and sets `ready to ride on` or `open questions`; cap `MAX_NEW_ISSUES_PER_RUN = 5` oldest first, foreign-author and epic tickets always `open questions`, owner-only return path, end-of-run integrity check of the target clone; never implements, commits or closes. Automation setup is host-local (not in Git) | Daily OpenCode automation (04:00 Europe/Vienna) or natural language ("issue triage", "täglicher Triage-Lauf", "Issues labeln") |
 | `projectgrade` | Grade student project repositories holistically based on Git commits, GitHub Issues, Pull Requests, and further measurable contributions | Direct skill invocation |
 | `repograde` | Grade student repositories (full or date-filtered) in single-repo or bulk mode with plan presentation; writes outputs (incl. `noten.tsv`) into `<subject>-T/<kohorte>/<datum>_<slug>/` and commits that run folder there | Direct skill invocation |
 | `deepseek-search` | Web search via the DeepSeek Search API with the SearXNG engine chain as fallback; without a key the chain is SearXNG only. Owns the `deepseek_search` MCP server | MCP tool (the only advertised search skill) |
@@ -189,6 +192,12 @@ restart: `opencode upgrade` in `ExecStartPre`, `npx …@latest` for the bot).
 | gregor | `127.0.0.1:4096` (pinned) | `oc-tg-bot-gregor` | reference setup |
 | kik | `127.0.0.1:49374` (V2 default) | `oc-tg-bot-kik` (`@schurlix_kik_bot`) | installed 2026-10-17 (#111) |
 | dell | V2 default | `oc-tg-bot-dell` (`@schurlixclaw_bot`) | verified 2026-11-11: unit `Type=oneshot` active, `Linger=yes`, `STT_MODEL=whisper-large-v3`, `mcp.deepseek` overlay (#116) |
+
+Two **OpenCode automations** run host-locally on think (OpenCode runtime state
+in `~/.local/share/opencode/opencode.db`, **not in Git**): `issue-janitor`
+weekly (`0 9 * * 1`, Europe/Vienna) for `polished-recognition` and
+`issue-labeler` daily (`0 4 * * *`, Europe/Vienna) for
+`polished-recognition` (#336; activated only for that tracker repo).
 
 ## SearXNG Egress
 

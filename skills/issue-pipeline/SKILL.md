@@ -373,6 +373,9 @@ which provider and model (visibility rule).
 
 ## Pointers
 
+- `issue-triage` reuses phase 1 (planner, Frage-Sieb, plan review) for the
+  daily labeling run and adds the two triage labels; the phase rules stay here,
+  not in a second copy.
 - `issue-workflow` owns the issue lifecycle: duplicate check, commit rules,
   closing. Do not restate its commands here.
 - `orchestration` owns multi-issue decomposition and the delegation brief
