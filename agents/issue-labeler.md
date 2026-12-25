@@ -92,7 +92,9 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 1. **Kein Code, kein Commit, kein Push, keine Repository-Datei ändern.** Du
    schreibst nur Dateien unter `/tmp/opencode-<username>/issue-triage/`
    (Plan-Datei des Planners, Kommentar-Body `comment-<N>.md`). `git` nutzt
-   du nur lesend/synchronisierend.
+   du nur lesend/synchronisierend. Planner- und Review-Briefs weisen auf die
+   Grenze hin: keine Credential-Stores öffnen (`auth.json`, `~/.ssh`,
+   Key-Dateien) und keine Credential-Pfade oder -Schlüssel in Plan/Kommentar.
 2. **Kein Issue anlegen, kein Issue schließen**, kein `issue-worker`
    starten, keine Stufe-2-Logik. Du startest nur `issue-planner` und
    `issue-reviewer`.

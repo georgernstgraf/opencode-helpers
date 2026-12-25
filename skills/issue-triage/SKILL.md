@@ -26,6 +26,12 @@ für `ready to ride on`-Kandidaten der autonome Plan-Review-Loop
 Plan-Kommentar am Ticket. Umgesetzt wird in diesem Lauf **nichts**: kein
 Code, kein Commit, kein Push, kein Issue-Close.
 
+**Quelle der Phasenregeln:** Die Phasenregeln der Issue-Pipeline
+(Frage-Sieb, Plan-Review, Briefs, JSON-Formate) stehen in
+`skills/issue-pipeline/SKILL.md`; dieser Skill nennt hier nur die
+triage-spezifischen Regeln und Leitplanken (insbesondere die Rundenregel
+direkt im Skill, weil der Tageslauf keinen Orchestrator-State hat).
+
 ## Wozu/wann
 
 - **Tageslauf** (Automation, host-lokal): der Agent `issue-labeler` startet
@@ -87,7 +93,9 @@ Dispatch den Subagenten `issue-planner` mit knappem Brief:
 - Wissens-Einstieg `docs/ai/index.md` (falls das Repo einen anderen Einstieg
   in seinem `AGENTS.md` nennt, diesen),
 - der Satz: „Dies ist ein Triage-Lauf: der Aufrufer postet den Plan; du
-  schreibst nur die Plan-Datei, wie im Skill vorgesehen."
+  schreibst nur die Plan-Datei, wie im Skill vorgesehen",
+- die Grenze: „Öffne keine Credential-Stores (z. B. `auth.json`, `~/.ssh`,
+  Key-Dateien) und schreibe keine Credential-Pfade in den Plan."
 
 Der Planner liest Onboarding, Issue und Code und schreibt die Plan-Datei im
 Aufbau von `agents/issue-planner.md` (Ziel, Größenklasse, Onboarding,
@@ -145,6 +153,9 @@ Formuliere sie als Owner-Frage, z. B. „Soll das Epic in Sub-Issues zerlegt
 werden?" mit Antwortvorschlag. `trivial` und `normal` gehen den normalen Weg.
 
 ### e) Plan-Review-Loop vor `ready to ride on`
+
+Die Phasenregeln (Plan-Review-Modus, JSON-Verdict, Delta-Briefs) stehen in
+`skills/issue-pipeline/SKILL.md`; hier die triage-spezifischen Regeln.
 
 Nur wenn nach dem Frage-Sieb **keine Owner-Frage** mehr offen ist, läuft vor
 dem Label `ready to ride on` die Phase-2-Schleife der Issue-Pipeline autonom:
@@ -273,6 +284,10 @@ lassen.
 - Kein Kommentar außer dem einen Marker-Plan-Kommentar (Updates in place).
 - Keine Änderung an `owner-verdict`-Issues.
 - Keine Stufe-2-Logik (kein automatisches Umsetzen).
+- **Keine Credential-Stores lesen oder zitieren** (`~/.local/share/opencode/auth.json`,
+  `~/.ssh`, Key-Dateien, `~/.config/opencode/service.json`): Plane und
+  Review-Briefs weisen Planner/Reviewer an, Credential-Stores nicht zu öffnen;
+  in den Plan-Kommentar kommen nur Provider-Namen ohne Pfade oder Schlüssel.
 - Schreibgrenze: der Labeler schreibt Dateien **nur** unter
   `/tmp/opencode-<username>/issue-triage/` (Plan-Datei des Planners und
   `comment-<N>.md`); `git` nur lesend/synchronisierend, kein `git commit`,
@@ -351,8 +366,8 @@ opencode api post /api/experimental/automation --data '{
 
 ## Ausblick Stufe 2 (nur Notiz, nicht implementieren)
 
-Die spätere Tagesautomatik für die **Umsetzung** eines `ready to ride
-on`-Tickets läuft durch Plan-Review **und** Code-Review. Owner-Entscheid
+Die spätere Tagesautomatik für die **Umsetzung** eines
+`ready to ride on`-Tickets läuft durch Plan-Review **und** Code-Review. Owner-Entscheid
 (Q5): „ohne Zeitspanne, einfach wenn der Owner findet, die Zeit ist reif."
 Also keine Wartezeit-Frist und keine automatische Zeitschwelle; der Owner
 entscheidet/meldet die Reife (z. B. Bestätigung/Kommentar oder

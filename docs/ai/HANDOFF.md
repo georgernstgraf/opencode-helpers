@@ -82,6 +82,14 @@ Open tasks:
         signalisiert die Reife (Bestätigung/Kommentar oder Label-Aktion).
         Offene PRs werden im Tageslauf nur berichtet; eine PR-Behandlung
         (planen/labeln) ist eine spätere Phase.
+14. [ ] #336 Nebenbefund (Security): Im Smoke-Run las `issue-planner`
+        `~/.local/share/opencode/auth.json`; der öffentliche #332-Kommentar
+        nennt Pfad und vorhandene Provider-Keys (keine Schlüsselwerte,
+        Pattern-Scan leer). Regel: Planner und Reviewer dürfen keine
+        Credential-Stores öffnen (`~/.local/share/opencode/auth.json`,
+        `~/.ssh`, Key-Dateien); Briefs in `issue-pipeline`/`issue-triage`
+        entsprechend schärfen und eine Deny-Regel für Credential-Store-Reads
+        in den Agenten prüfen (Shell-Reads sind derzeit nicht eingezäunt).
 
 Last updated: 2026-12-25.
 

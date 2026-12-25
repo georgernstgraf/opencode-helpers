@@ -104,11 +104,6 @@ class AgentLabelerTest(unittest.TestCase):
         self.assertEqual(field(self.head, "mode"), "subagent")
         self.assertEqual(field(self.head, "model"), "deepseek/deepseek-flash")
         self.assertTrue(field(self.head, "description"))
-        # flat agents/ directory: no extra markdown file may sneak in
-        extras = sorted(
-            path.name for path in (ROOT / "agents").glob("*.md")
-        )
-        self.assertEqual(len(extras), len(set(extras)))
 
     def test_edit_is_limited_to_the_per_user_triage_directory(self):
         self.assertEqual(last_effect(self.rules, "edit", "*"), "deny")
@@ -271,10 +266,12 @@ class SkillTriageTest(unittest.TestCase):
         for needle in (
             "agents/issue-planner.md",
             "agents/issue-reviewer.md",
+            "skills/issue-pipeline/SKILL.md",
             "nicht schließen",
             "Kein Issue anlegen",
             "issue-worker",
             "Keine Stufe-2-Logik",
+            "Keine Credential-Stores",
         ):
             self.assertIn(plain(needle), body, needle)
 
