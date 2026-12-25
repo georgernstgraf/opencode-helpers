@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Open tasks for the next session.
 tags: [helpers, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T02:55:49Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T21:43:17Z }
 status: stable
 ---
 Open tasks:

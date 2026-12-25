@@ -3,7 +3,7 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:47:35Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T21:43:17Z }
 status: stable
 ---
 # Architectural Decisions

@@ -3,7 +3,7 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T15:03:30Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T21:43:17Z }
 status: stable
 ---
 # Project State
@@ -31,8 +31,10 @@ Verifikation: 16 Triage-Tests + Gesamt-Suite 258 grün; Smoke-Run (runCount 1)
 erfasste #129/#130/#332 `open questions` und #330/#336 `ready to ride on`
 (Integritätszeilen leer, kein Close); Idempotenz-Run (runCount 2) „Nichts zu tun";
 #336 vor dem Close von Triage-Kommentar und -Label bereinigt. Implementation
-`71e5fe6` plus Doku-Commit. Folgearbeit (Stufe 2, nicht gebaut): HANDOFF-Task 13.
-Der Issue schließt mit dem Orchestrator-Close.
+`71e5fe6`, Doku `3134be5`, Review-Fix `7880b38`; Pipeline Plan-Review approved
+(Runde 2), Code-Review approved (Runde 2), Post-Flight 258 Tests + okf-check grün.
+Folgearbeit (Stufe 2, nicht gebaut): HANDOFF-Tasks 13/14. Der Issue schließt mit
+diesem Persistenz-Commit.
 
 **Neuer Skill `lernplattform` (#178, 2026-12-22) — CLOSING:** Das Webauftritt-Muster der Unterrichts-Repos lebt jetzt als eigener Skill `skills/lernplattform/SKILL.md` (Wozu/wann, Das Muster, Herkunfts-Regel, Ist-Aufnahme, Rollout in Schritten, Stellschrauben je Repo, Verifikation, Fallstricke, Done when) statt nur im Code von GRG-PMM. Referenz bleibt GRG-PMM; keine Zweitkopie von `nav.js`/CSS, `nav.js` ab `(function () {` byte-identisch. `create-lesson` verweist im Lernplattform-Abschnitt auf den Skill (ein Repo ohne Manifest wird beim Lesson-Bau nicht migriert, der Navigator-Weg gilt weiter); README DE/EN Skill-Tabellen um `lernplattform` ergänzt. **Nachtrag `5e7fe04` nach dem Ausrollen (GRG-SWP #16, GRG-INFI #29/#30, GRG-WMC #21/#22, GRG-PMM #67):** Ausrollstand im Skill auf „ausgerollt“ korrigiert; Verifikationszeile „Landing“ prüft jetzt den **Klick** auf `#site-nav-toggle` (`#site-nav.open`, `:modal`, Linkzahl = Lesson-Zahl, keine Ausnahme), weil die Toggle-Existenz allein den fehlenden Null-Schutz für das zweite Panel (`{ dialog: null }`) nicht erkannte; Überlauf-Erwartung auf `scrollWidth <= clientWidth` korrigiert (`=== innerWidth` gilt nur ohne sichtbare Scrollleiste, bei offenem Panel reserviert `scrollbar-gutter: stable` den Gutter); zwei Fallstricke (Landing Page mit nur einem Panel, Scrollleisten-Messung) mit Verweisen auf GRG-PMM `docs/ai/PITFALLS.md` (#67) und GRG-WMC `docs/ai/PITFALLS.md` (#21, #22). Verifikation: 242 Tests grün (inkl. `test_skill_frontmatter`/`test_skill_links`), `okf-check` Exit 0. Implementation `a0e56f3`, Persistenz `f47b96a`, Nachtrag `5e7fe04` plus dieser Persistenz-Commit. Der Issue schließt mit diesem Commit.
 

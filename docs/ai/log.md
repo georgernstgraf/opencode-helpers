@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-25
+* **Update**: #336 Täglicher Issue-Triage-Lauf (`71e5fe6`, `3134be5`, `7880b38`): neuer Skill `issue-triage`, Agent `issue-labeler`, Test-Guard `tests/test_issue_triage.py`; 1 Eintrag in [DECISIONS.md](DECISIONS.md), Agenten-/Skill-/Test-Tabelle + Automation-Abschnitt in [ARCHITECTURE.md](ARCHITECTURE.md), HANDOFF-Tasks 13/14 in [HANDOFF.md](HANDOFF.md), [STATE.md](STATE.md) auf **closing**; Labels/Automation nur für `polished-recognition` (`aut_2af0cb3b6001zgI7GK6SWR567j`, täglich 04:00 Europe/Vienna), keine für `opencode-helpers`; Verifikation 258 Tests + `okf-check` grün.
+
 ## 2026-12-22
 * **Update**: #178 Nachtrag Skill `lernplattform` (`5e7fe04`): rollout status "ausgerollt", Landing verification clicks `#site-nav-toggle`, overflow expectation `scrollWidth <= clientWidth`, two new Fallstricke (single-panel landing null guard; scrollbar measurement); updated [STATE.md](STATE.md) (#178 still **closing**).
 * **Update**: #178 Neuer Skill `lernplattform` (`a0e56f3`): Added 1 entry to [DECISIONS.md](DECISIONS.md), a Skill row to [ARCHITECTURE.md](ARCHITECTURE.md), a Single-Source bullet to [CONVENTIONS.md](CONVENTIONS.md), and moved [STATE.md](STATE.md) to **closing**; `create-lesson` and README DE/EN link the new skill.

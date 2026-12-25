@@ -3,7 +3,7 @@ type: Architecture
 title: Architecture
 description: Living structural map of the system.
 tags: [helpers, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:47:35Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-25T21:43:17Z }
 status: stable
 ---
 # Architecture
