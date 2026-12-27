@@ -16,6 +16,10 @@ the single existing state file is used as a fallback:
   init   --repo O/R --issue N    create the state file (idempotent)
   show                           print the state as JSON
   comment --id ID                record the plan comment id
+  adopt  --comment ID --label L  adopt an issue-triage plan comment in a fresh
+                                 pipeline: record the comment, remember the
+                                 triage label, and for `ready to ride on` skip
+                                 straight to phase implementation
   session --role R --id SES      record a subagent session ID for role R
                                  (planner, reviewer_a, reviewer_b, worker)
   enter  --phase P               open a loop (plan_review, code_review)
@@ -143,6 +147,7 @@ def cmd_init(args):
         "base": None,
         "comment": None,
         "sessions": {},
+        "triage": None,
     }
     store(args, state)
     print("NEW planning")
@@ -182,6 +187,30 @@ def cmd_comment(args):
     state["comment"] = args.id
     store(args, state)
     print("COMMENT {}".format(args.id))
+
+
+TRIAGE_LABELS = ("open questions", "ready to ride on")
+
+
+def cmd_adopt(args):
+    """Adopt an issue-triage plan comment in a fresh pipeline.
+
+    `open questions` keeps the planning phase (the surviving owner questions
+    go to the user round), `ready to ride on` already carries an approved
+    plan review and jumps straight to implementation.
+    """
+    state = load(args)
+    if state["phase"] != "planning":
+        sys.exit("adopt is only allowed in the planning phase (phase is {})".format(
+            state["phase"]))
+    if state.get("comment"):
+        sys.exit("a plan comment is already recorded ({})".format(state["comment"]))
+    state["comment"] = args.comment
+    state["triage"] = args.label
+    if args.label == "ready to ride on":
+        state["phase"] = "implementation"
+    store(args, state)
+    print("ADOPTED {}".format(args.label))
 
 
 def cmd_session(args):
@@ -324,6 +353,12 @@ def main(argv=None):
     add_state_selector(comment)
     comment.add_argument("--id", required=True)
     comment.set_defaults(func=cmd_comment)
+
+    adopt = sub.add_parser("adopt")
+    add_state_selector(adopt)
+    adopt.add_argument("--comment", required=True)
+    adopt.add_argument("--label", required=True, choices=list(TRIAGE_LABELS))
+    adopt.set_defaults(func=cmd_adopt)
 
     session = sub.add_parser("session")
     add_state_selector(session)

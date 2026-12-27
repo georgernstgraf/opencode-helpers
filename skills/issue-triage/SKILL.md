@@ -210,6 +210,16 @@ Block **Triage-Ergebnis**:
   Close; `overlaps` zusätzlich als Owner-Frage)
 - **Offene PRs (nur Bericht)**: Nummern/Titel der offenen PRs oder „keine"
 
+**Übergabe an `/issue <N>`:** Marker-Kommentar und Label sind der Andockpunkt
+der Issue-Pipeline. `/issue <N>` übernimmt den Triage-Plan (Regeln im
+Abschnitt „Triage hand-off" in `skills/issue-pipeline/SKILL.md`), ohne
+Planner und Frage-Sieb neu zu starten: bei `open questions` geht es direkt in
+die Owner-Runde mit den „Verbleibende Owner-Fragen" aus dem Triage-Ergebnis,
+bei `ready to ride on` direkt in die Implementierung. Deshalb stehen die
+verbleibenden Owner-Fragen dort immer vollständig (Frage-ID, Fragetext,
+Antwortvorschlag) und bleibt der Marker die erste Zeile des Kommentars — auch
+nach In-place-Updates durch die Pipeline.
+
 Bestehenden Marker-Kommentar beim Re-Run über
 `gh issue view <N> --repo <R> --json comments` finden (Body beginnt mit
 `<!-- issue-triage-plan -->`; die numerische Kommentar-ID steht in `url`

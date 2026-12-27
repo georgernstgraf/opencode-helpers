@@ -137,6 +137,39 @@ class ReviewerHygieneTest(unittest.TestCase):
         self.assertIn("never reused", skill)
 
 
+class TriageHandoffTest(unittest.TestCase):
+    """A triaged issue carries a marker plan comment and one triage label;
+    `/issue <N>` adopts it instead of re-running planner and Frage-Sieb."""
+
+    def test_skill_pins_the_triage_handoff(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        for needle in (
+            "Triage hand-off",
+            "<!-- issue-triage-plan -->",
+            "Triage-Ergebnis",
+            "Verbleibende Owner-Fragen",
+            "Bereits geklärt",
+            "ADOPTED open questions",
+            "ADOPTED ready to ride on",
+            "open questions",
+            "ready to ride on",
+            "in place",
+            "never `gh issue comment`",
+            "not plan-reviewed yet",
+            "go straight to phase 3",
+            "$STATE adopt $TARGET",
+        ):
+            self.assertIn(needle, skill, needle)
+
+    def test_triage_skill_points_at_the_handoff(self):
+        triage = (ROOT / "skills" / "issue-triage" / "SKILL.md").read_text(
+            encoding="utf-8")
+        flat = " ".join(triage.split())
+        self.assertIn("Triage hand-off", flat)
+        self.assertIn("ohne Planner und Frage-Sieb neu zu starten", flat)
+        self.assertIn("Marker-Kommentar", flat)
+
+
 class TmpDirTest(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location("pipeline_state", SCRIPT)
@@ -332,6 +365,7 @@ class PipelineStateTest(unittest.TestCase):
         selector = ("--repo", "owner/repo", "--issue", "7")
         calls = [
             ("show",),
+            ("adopt", "--comment", "42", "--label", "open questions"),
             ("comment", "--id", "42"),
             ("session", "--role", "planner", "--id", "ses_a"),
             ("enter", "--phase", "plan_review"),
@@ -344,6 +378,59 @@ class PipelineStateTest(unittest.TestCase):
         for call in calls:
             result = self.state(call[0], *selector, *call[1:])
             self.assertNotIn("unrecognized arguments", result.stderr, call)
+
+    def test_adopt_open_questions_records_comment_and_stays_planning(self):
+        self.init()
+        result = self.state("adopt", "--comment", "8076738860",
+                            "--label", "open questions")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "ADOPTED open questions")
+        state = json.loads(self.state("show").stdout)
+        self.assertEqual(state["phase"], "planning")
+        self.assertEqual(state["comment"], "8076738860")
+        self.assertEqual(state["triage"], "open questions")
+        self.assertNotEqual(self.state("adopt", "--comment", "2",
+                                      "--label", "open questions").returncode, 0)
+
+    def test_adopt_ready_to_ride_jumps_to_implementation(self):
+        self.init()
+        result = self.state("adopt", "--comment", "8076738861",
+                            "--label", "ready to ride on")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "ADOPTED ready to ride on")
+        state = json.loads(self.state("show").stdout)
+        self.assertEqual(state["phase"], "implementation")
+        self.assertEqual(state["comment"], "8076738861")
+        self.assertEqual(state["triage"], "ready to ride on")
+        self.assertEqual(self.state("base", "--sha", "abc123").returncode, 0)
+        self.assertEqual(self.enter("code_review").stdout.strip(), "ENTER code_review")
+
+    def test_adopt_is_refused_outside_planning_and_for_unknown_labels(self):
+        self.init()
+        self.state("comment", "--id", "42")
+        self.enter("plan_review")
+        result = self.state("adopt", "--comment", "43",
+                            "--label", "ready to ride on")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("planning", result.stderr)
+        result = self.state("init", "--repo", "owner/other", "--issue", "8")
+        self.assertEqual(result.stdout.strip(), "NEW planning")
+        bad = self.state("adopt", "--comment", "43", "--label", "closed",
+                         "--repo", "owner/other", "--issue", "8")
+        self.assertNotEqual(bad.returncode, 0)
+        state = json.loads(self.state(
+            "show", "--repo", "owner/other", "--issue", "8").stdout)
+        self.assertEqual(state["phase"], "planning")
+        self.assertIsNone(state["comment"])
+
+    def test_adopt_accepts_the_selector(self):
+        self.init()
+        selector = ("--repo", "owner/repo", "--issue", "7")
+        result = self.state("adopt", *selector, "--comment", "42",
+                            "--label", "ready to ride on")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        state = json.loads(self.state("show", *selector).stdout)
+        self.assertEqual(state["phase"], "implementation")
 
     def test_session_ids_are_recorded_per_role_and_can_be_replaced(self):
         self.init()

@@ -168,7 +168,9 @@ harmless. Without a selector only a single existing state file is accepted.
 
 `init` prints `NEW planning` or `RESUME <phase>` — after a lost session, run
 `/issue <N>` again and pick up at the printed phase. The plan comment on the
-issue is the canonical plan; the plan file is a working copy.
+issue is the canonical plan; the plan file is a working copy. A planning
+state whose `comment` is still `null` first checks for an issue-triage plan
+comment to adopt (see "Triage hand-off" under Phase 1).
 
 Owner asides that arrive mid-loop — clarifications, re-scopings, accepted
 risks — are recorded by the orchestrator in a notes file in the working
@@ -177,6 +179,56 @@ subsequent brief; phase 5 hands them to `knowledge-persistence` for the
 `docs/ai/` write-back.
 
 ## Phase 1 — Planning (interactive)
+
+### Triage hand-off (re-entry into a triaged issue)
+
+The daily `issue-triage` run already executes the first half of phase 1 and
+leaves two artifacts on the ticket: a marker plan comment whose body starts
+with `<!-- issue-triage-plan -->` (the plan plus a **Triage-Ergebnis** block)
+and exactly one triage label — `open questions` or `ready to ride on`.
+
+Whenever the state is `NEW planning` (or a resumed `planning` state whose
+`comment` is still `null`), check the issue for that marker comment and
+label **before** dispatching the planner. If both are present, adopt them
+instead of re-running the planner and the Frage-Sieb:
+
+1. Save the marker comment body verbatim as the plan file — the
+   `<!-- issue-triage-plan -->` line stays the first line — and record it
+   with `$STATE adopt $TARGET --comment <id> --label "<label>"`. It prints
+   `ADOPTED open questions` (phase stays `planning`) or
+   `ADOPTED ready to ride on` (phase jumps to `implementation`).
+2. **`open questions`** — planner and Frage-Sieb already ran; the surviving
+   owner questions are in the comment's **Triage-Ergebnis** block under
+   "Verbleibende Owner-Fragen" (each with its proposed answer), and the
+   "Bereits geklärt" lines are the sieve's dropped questions. Go directly
+   to the question round: ask those surviving questions (not a fresh
+   planner batch) with the same ride-on question as the last question of
+   the round, and show the already-settled lines as transparency lines. A
+   repo-owner comment newer than the marker comment is an owner answer or
+   constraint: carry it in the planner brief below instead of asking it
+   again. If the block names no question, skip the user round like an empty
+   sieve.
+   After the round, dispatch a fresh planner with the plan file and the
+   owner's answers to fold them into the plan (resolving the open-questions
+   section and updating the Abschlussbedingung); record its session as
+   `planner`. Then update the marker comment **in place**
+   (`gh api --method PATCH repos/<owner>/<repo>/issues/comments/<id> -F
+   body=@<plan file>` — never `gh issue comment`; the ticket keeps exactly
+   one plan comment, and the `<!-- issue-triage-plan -->` line stays first),
+   switch the label from `open questions` to `ready to ride on`
+   (`gh issue edit <N> --add-label "ready to ride on" --remove-label "open
+   questions"`), and enter the plan-review loop
+   (`$STATE enter $TARGET --phase plan_review`) as usual. The triage plan
+   was not plan-reviewed yet, so phase 2 runs normally.
+3. **`ready to ride on`** — triage already ran planner, Frage-Sieb and an
+   approved plan-review loop; no owner question is open. Do not dispatch a
+   planner, a Frage-Sieb or a plan review: go straight to phase 3 and
+   record the base commit before the worker starts.
+
+If the marker comment or the triage label is missing, the label and the
+Triage-Ergebnis disagree, or the state is `RESUME` past planning, the normal
+phase-1 flow applies. A classification of `epic` or `trivial` recorded in
+the adopted plan is honoured as usual.
 
 Dispatch the **planner** with a brief that carries only what it cannot look up:
 the issue number, the repository path, the plan file path, and the repo's
@@ -394,3 +446,6 @@ which provider and model (visibility rule).
   only they can take.
 - [ ] Approved superseded tickets (if any) were closed with referencing
   comments.
+- [ ] A triaged issue (marker comment + triage label) was adopted via
+  `$STATE adopt` without a second planner/Frage-Sieb run, or the normal
+  phase-1 flow applied because no triage artefact was present.
