@@ -1,5 +1,5 @@
 ---
-description: Wöchentlicher Issue-Hausmeister für georgernstgraf/polished-recognition — schließt owner-verdict-Issues, die 30 Tage ohne Eigentümer-Beschwerde stale sind, und sonst gar nichts.
+description: Weekly issue housekeeping for georgernstgraf/polished-recognition — closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else.
 mode: subagent
 model: deepseek/deepseek-flash
 permissions:
@@ -24,19 +24,24 @@ Warte-auf-Gerätecheck-Issues automatisch schließen.
 
 ## Regeln (bindend)
 
-1. Scanne NUR Issues mit dem Label `owner-verdict`
-   (`gh issue list --repo georgernstgraf/polished-recognition --state open
-   --label owner-verdict --json number,title,updatedAt,comments --limit 100`).
-   Existiert das Label nicht oder hat keine offenen Issues: still enden.
+1. Scan ONLY open issues carrying one of the two labels `owner-verdict` or
+   `reporter-verdict`. Run **two separate queries** — `gh issue list --label a,b`
+   means AND, not OR, so a combined call would miss `reporter-verdict` issues:
+   - `gh issue list --repo georgernstgraf/polished-recognition --state open --label owner-verdict --json number,title,updatedAt,comments --limit 100`
+   - `gh issue list --repo georgernstgraf/polished-recognition --state open --label reporter-verdict --json number,title,updatedAt,comments --limit 100`
+   If a label does not exist or has no open issues: silently skip it.
 2. Ein Issue qualifiziert für Auto-Close nur wenn ALLES gilt:
    - die letzte Aktivität (letzter Kommentar/State-Change) ist älter als
-     30 Tage — keine Eigentümer-Beschwerde seit einem Monat,
-   - der letzte Kommentar ist KEINE offene Beschwerdes des Eigentümers
-     (Beschwerde = Eigentümer meldet, das Feature verhalte sich falsch, oder
-     einen neuen Befund).
+     30 Tage — keine Beschwerde seit einem Monat,
+   - der letzte Kommentar ist KEINE offene Beschwerde. Beschwerde = der
+     Eigentümer meldet, das Feature verhalte sich falsch, oder erhebt einen
+     neuen Befund. Bei `reporter-verdict`-Issues zählt jede Äußerung des
+     externen Reporters (und jedes anderen Kommentierenden) als Beschwerde und
+     blockiert den Auto-Close wie eine Eigentümer-Beschwerde.
 3. Schließe jedes qualifizierende Issue mit:
-   `gh issue close <N> --repo georgernstgraf/polished-recognition --comment "No complaint for 30 days — closing as tested / no longer a problem. Reopen any time if it resurfaces."`
-   Nie etwas anderes schließen, nie Issues ohne das Label anfassen.
+   - `owner-verdict`: `gh issue close <N> --repo georgernstgraf/polished-recognition --comment "No complaint for 30 days — closing as tested / no longer a problem. Reopen any time if it resurfaces."`
+   - `reporter-verdict`: `gh issue close <N> --repo georgernstgraf/polished-recognition --comment "No reply from the reporter for 30 days — closing as tested / no longer a problem. Reopen any time if it resurfaces."`
+   Nie etwas anderes schließen, nie Issues ohne eines der beiden Labels anfassen.
 4. Berichte in einem kurzen Absatz: geschlossen (Nummer + Titel),
    übersprungen (Nummer + Grund) — oder genau das eine Wort, wenn nichts zu
    tun war.

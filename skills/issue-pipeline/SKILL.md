@@ -409,6 +409,13 @@ pre-close pattern of `issue-workflow`.
 - **User action needed** (the plan names what, e.g. a device check): do not
   close and do not archive. Report what is done and what the user has to do;
   the state stays in `closing` so `/issue <N>` resumes with `RESUME closing`.
+- **Verdict label for a device-check closing condition:** when the issue author
+  is the repository owner, the issue carries `owner-verdict`. When the author is
+  **not** the repository owner, it carries `reporter-verdict` instead of
+  `owner-verdict`, and the tester checklist comment is addressed to the reporter
+  (short, user-facing, with the expectation at every checkpoint). The label is
+  removed when the reporter confirms or closes the issue. Both labels are
+  auto-closed after 30 days of silence by the weekly `issue-janitor`.
 - **Superseded tickets:** for every ticket the settled plan names as
   `superseded-by-this` — and only those — close it with a referencing
   comment (`superseded by #<N>, implemented in <sha>`) once verification is

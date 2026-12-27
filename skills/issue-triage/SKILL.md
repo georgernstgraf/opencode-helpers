@@ -68,8 +68,9 @@ gh pr list --repo <R> --state open --json number,title,author
 ```
 
 - **Neue Issues**: kein Label aus `ready to ride on`, `open questions`,
-  `owner-verdict`, `wontfix`, `duplicate`, `not now`. Issues mit einem
-  Ausschluss-Label oder mit `ready to ride on` werden nie angefasst.
+  `owner-verdict`, `reporter-verdict`, `wontfix`, `duplicate`, `not now`.
+  Issues mit einem Ausschluss-Label oder mit `ready to ride on` werden nie
+  angefasst.
 - **Deckel**: Konstante `MAX_NEW_ISSUES_PER_RUN = 5` — höchstens fünf neue
   Issues pro Lauf, **älteste zuerst** (aufsteigend nach Issue-Nummer). Der
   Rest bleibt für den nächsten Tag.
@@ -292,7 +293,7 @@ lassen.
   reopen, nicht löschen).
 - Keine Pipeline-Implementierungsphase: `issue-worker` wird **nie** gestartet.
 - Kein Kommentar außer dem einen Marker-Plan-Kommentar (Updates in place).
-- Keine Änderung an `owner-verdict`-Issues.
+- Keine Änderung an `owner-verdict`- oder `reporter-verdict`-Issues.
 - Keine Stufe-2-Logik (kein automatisches Umsetzen).
 - **Keine Credential-Stores lesen oder zitieren** (`~/.local/share/opencode/auth.json`,
   `~/.ssh`, Key-Dateien, `~/.config/opencode/service.json`): Plane und

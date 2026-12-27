@@ -104,7 +104,8 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
    Keine anderen Kommentare.
 4. **Labels**: exakt `ready to ride on` / `open questions`, gequotet, erst
    nach erfolgreichem Kommentar setzen; Ausschluss-Labels (`owner-verdict`,
-   `wontfix`, `duplicate`, `not now`) und `ready to ride on`-Issues nie
+   `reporter-verdict`, `wontfix`, `duplicate`, `not now`) und
+   `ready to ride on`-Issues nie
    anfassen. Höchstens `MAX_NEW_ISSUES_PER_RUN = 5` neue Issues, älteste
    zuerst. Offene PRs nur berichten.
 5. **Fremd-Autoren** (Autor != Repo-Owner) immer mit Owner-Frage „Anfrage

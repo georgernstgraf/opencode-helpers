@@ -78,7 +78,7 @@ Definition ist eine flache `agents/<name>.md` (Dateiname = Agent-Name).
 
 | Agent | Beschreibung | Modell |
 |-------|-------------|--------|
-| `issue-janitor` | Wöchentlicher Issue-Hausmeister für `georgernstgraf/polished-recognition`: schließt owner-verdict-Issues, die 30 Tage ohne Eigentümer-Beschwerde stale sind, und tut sonst gar nichts. Außerhalb seines eigenen Gedächtnisses ist er read-only. | `deepseek/deepseek-flash` |
+| `issue-janitor` | Wöchentlicher Issue-Hausmeister für `georgernstgraf/polished-recognition`: schließt owner-verdict- und reporter-verdict-Issues, die 30 Tage ohne Beschwerde stale sind, und tut sonst gar nichts. Außerhalb seines eigenen Gedächtnisses ist er read-only. | `deepseek/deepseek-flash` |
 | `issue-labeler` | Täglicher Issue-Triage-Lauf für ein GitHub-Repo: führt Phase 1 der Issue-Pipeline (Planer, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels `ready to ride on` oder `open questions`. Implementiert nicht, committet nicht, schließt nie. | `deepseek/deepseek-flash` |
 | `issue-planner` | Issue-Pipeline Phase 1–2: liest Onboarding, Issue und Code und schreibt einen umsetzbaren Plan mit Checkliste, offenen Fragen und Abschlussbedingung. Schreibt nur die Plan-Datei, nie das Repository. | `deepseek/deepseek-flash` |
 | `issue-reviewer` | Issue-Pipeline Phase 2 und 4: unabhängiger Plan- und Code-Review sowie Frage-Sieb mit festem JSON-Verdikt. Prüft jede Aussage selbst am Repository; nur belegte, wesentliche Mängel sind `blocking`; arbeitet read-only. | `zai-coding-plan/glm-5.4` |
@@ -344,7 +344,7 @@ is a flat `agents/<name>.md` file (filename = agent name).
 
 | Agent | Description | Model |
 |-------|-------------|-------|
-| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict issues that are stale for 30 days without an owner objection, and does nothing else. It is read-only outside its own memory. | `deepseek/deepseek-flash` |
+| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else. It is read-only outside its own memory. | `deepseek/deepseek-flash` |
 | `issue-labeler` | Daily issue triage run for a GitHub repo: runs phase 1 of the issue pipeline (planner, question sieve, optional plan review) and assigns the `ready to ride on` or `open questions` label. It never implements, commits or closes. | `deepseek/deepseek-flash` |
 | `issue-planner` | Issue pipeline, phases 1–2: reads the onboarding files, the issue and the code and writes an actionable plan with a checklist, open questions and a closing condition. It writes only the plan file, never the repository. | `deepseek/deepseek-flash` |
 | `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review plus the question sieve, with a fixed JSON verdict. It checks every claim itself at the repository; only evidenced, essential findings are `blocking`; it works read-only. | `zai-coding-plan/glm-5.4` |
