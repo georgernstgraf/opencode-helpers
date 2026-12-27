@@ -35,9 +35,9 @@ Warte-auf-Gerätecheck-Issues automatisch schließen.
      30 Tage — keine Beschwerde seit einem Monat,
    - der letzte Kommentar ist KEINE offene Beschwerde. Beschwerde = der
      Eigentümer meldet, das Feature verhalte sich falsch, oder erhebt einen
-     neuen Befund. Bei `reporter-verdict`-Issues zählt jede Äußerung des
-     externen Reporters (und jedes anderen Kommentierenden) als Beschwerde und
-     blockiert den Auto-Close wie eine Eigentümer-Beschwerde.
+     neuen Befund. For `reporter-verdict` issues, any comment from the external
+     reporter (or any other commenter) counts as a complaint and blocks the
+     auto-close just like an owner complaint.
 3. Schließe jedes qualifizierende Issue mit:
    - `owner-verdict`: `gh issue close <N> --repo georgernstgraf/polished-recognition --comment "No complaint for 30 days — closing as tested / no longer a problem. Reopen any time if it resurfaces."`
    - `reporter-verdict`: `gh issue close <N> --repo georgernstgraf/polished-recognition --comment "No reply from the reporter for 30 days — closing as tested / no longer a problem. Reopen any time if it resurfaces."`
