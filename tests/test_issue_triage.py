@@ -413,6 +413,8 @@ class SkillTriageTest(unittest.TestCase):
         self.assertLess(guard.find("exit 0"), marks["dispatch"])
         self.assertIn("--model \"$MODEL\"", guard)
         self.assertIn('MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash}"', guard)
+        self.assertIn('export PATH="$HOME/.opencode/bin:$PATH"', guard)
+        self.assertLess(guard.find('export PATH="$HOME/.opencode/bin:$PATH"'), marks["fetch"])
         self.assertIn("set -euo pipefail", guard)
 
     def test_skill_has_no_shared_tmp_opencode_literal(self):

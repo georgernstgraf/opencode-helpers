@@ -14,6 +14,10 @@
 
 set -euo pipefail
 
+# The automation service may run shell actions with a limited PATH; opencode
+# installs to ~/.opencode/bin (think) — make sure it and gh are resolvable.
+export PATH="$HOME/.opencode/bin:$PATH"
+
 CLONE="${1:?usage: issue-triage-guard.sh <clone-dir>}"
 TRUNK="${TRUNK:-main}"
 AGENT="${TRIAGE_AGENT:-issue-labeler}"
