@@ -55,6 +55,12 @@ permissions:
     resource: "git pull --ff-only*"
     effect: allow
   - action: shell
+    resource: "git -C * fetch*"
+    effect: allow
+  - action: shell
+    resource: "whoami"
+    effect: allow
+  - action: shell
     resource: "git -C * status*"
     effect: allow
   - action: shell

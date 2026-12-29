@@ -182,11 +182,13 @@ class AgentLabelerTest(unittest.TestCase):
             "git -C /clone status --porcelain",
             "git -C /clone log origin/main..HEAD",
             "git -C /clone diff --stat",
+            "git -C /clone fetch --quiet origin",
             "git log --oneline -5",
             "git diff --stat",
             "git rev-parse HEAD",
             "git fetch origin",
             "git pull --ff-only",
+            "whoami",
         ):
             self.assertEqual(last_effect(self.rules, "shell", command), "allow", command)
         for command in (
@@ -292,6 +294,7 @@ class SkillTriageTest(unittest.TestCase):
             "vor dem Agent-Start",
             "scripts/issue-triage-guard.sh",
             "manuelle Läufe",
+            "kein `cd`, kein `&&`",
         ):
             self.assertIn(plain(needle), body, needle)
 
@@ -377,6 +380,8 @@ class SkillTriageTest(unittest.TestCase):
         body = plain(self.text)
         for needle in (
             '"type": "shell"',
+            '"sessionID": "ses_..."',
+            "A shell action needs a session",
             "--model deepseek/deepseek-flash",
             "--agent issue-labeler",
             "scripts/issue-triage-guard.sh",

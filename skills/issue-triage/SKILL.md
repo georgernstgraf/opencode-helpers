@@ -108,6 +108,12 @@ Agent-Start** ausführt und eine Agent-Session gar nicht erst anlässt
 (Abschnitt Timer); der Agent wiederholt sie für **manuelle Läufe**. Der
 End-of-Run-Integritätscheck (unten) bleibt als zweite Sicherung.
 
+**Aufrufform**: drei **einzelne** `gh`-ähnliche Aufrufe, exakt wie oben
+angegeben — **kein `cd`, kein `&&`, keine Verkettung** (die Shell-Freigaben
+des Labelers matchen nur wortprefix-weise, zusammengesetzte Befehle werden
+verworfen; Permission-Deny bricht den Lauf nicht ab, kostet aber die
+Baseline-Zeilen des Berichts).
+
 ## Je Issue — neue Tickets
 
 Arbeite jedes ausgewählte Issue einzeln ab; ein Fehler bricht den Lauf nicht
@@ -403,7 +409,14 @@ opencode run --agent issue-labeler --model deepseek/deepseek-flash \
 Sitzungslisten. Anlage des Eintrags:
 
 ```bash
+opencode api post /api/session --data '{
+  "title": "polished-recognition — daily issue triage",
+  "location": {"directory": "/home/georg/repos/georgernstgraf/polished-recognition"}
+}'
+# -> data.id = ses_... (Eltern-Session)
+
 opencode api post /api/experimental/automation --data '{
+  "sessionID": "ses_...",
   "directory": "/home/georg/repos/georgernstgraf/polished-recognition",
   "name": "polished-recognition — daily issue triage",
   "trigger": {"type": "cron", "cron": "0 4 * * *", "tz": "Europe/Vienna"},
@@ -414,10 +427,12 @@ opencode api post /api/experimental/automation --data '{
 
 - `cron: "0 4 * * *"`, `tz: "Europe/Vienna"` (täglich 04:00). Der
   Modell-Pin liegt im Skript (`--model deepseek/deepseek-flash`, Regel
-  „Headless Agent Jobs" in `AGENTS.global.md`). `sessionID` und eine
-  Eltern-Session werden nicht mehr gebraucht (`Automation.CreatePayload`
-  verlangt nur `name`/`trigger`/`action` — OpenAPI-Schema, geprüft
-  2026-12-29).
+  „Headless Agent Jobs" in `AGENTS.global.md`).
+- **Eltern-Session nötig**: die Runtime verlangt auch für Shell-Aktionen
+  eine `sessionID` („A shell action needs a session" — im OpenAPI-Schema
+  optional, zur Laufzeit Pflicht; Smoke-Test 2026-12-29). Erst die
+  Eltern-Session im Repo-Verzeichnis anlegen, dann den Eintrag mit deren
+  `sessionID`.
 - **Kein `timeout` im Payload**: ein hartes Timeout würde einen Lauf
   mitten im Plan-Review töten. Die Kostengrenze sind der Deckel
   `MAX_NEW_ISSUES_PER_RUN = 5` und der 5-Runden-Plan-Review.
