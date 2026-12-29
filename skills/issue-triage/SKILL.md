@@ -3,7 +3,8 @@ name: issue-triage
 description: >-
   Täglicher Issue-Triage-Lauf für ein GitHub-Repo: führt Phase 1 der
   Issue-Pipeline (Planer, Frage-Sieb, für `ready to ride on`-Kandidaten
-  autonomer Plan-Review) für neue Tickets aus und vergibt genau ein Label —
+  autonomer Plan-Review) für neue Tickets aus — nur Tickets ohne Milestone
+  und ohne Label; schmutziger Klon ⇒ Skip — und vergibt genau ein Label —
   `ready to ride on` oder `open questions`. Use when the user says "issue
   triage", "täglicher Triage-Lauf", "Issues labeln", "triage die offenen
   Issues von <repo>", or when the daily timer starts the issue-labeler agent.
@@ -34,8 +35,10 @@ direkt im Skill, weil der Tageslauf keinen Orchestrator-State hat).
 
 ## Wozu/wann
 
-- **Tageslauf** (Automation, host-lokal): der Agent `issue-labeler` startet
-  täglich 04:00 Europe/Vienna für das konfigurierte Repo.
+- **Tageslauf** (Automation, host-lokal): der Guard
+  `scripts/issue-triage-guard.sh` prüft den Klon und startet bei Bedarf den
+  Agenten `issue-labeler` täglich 04:00 Europe/Vienna für das konfigurierte
+  Repo (Abschnitt Timer).
 - **Manueller Lauf**: „triage die offenen Issues von <repo>" oder „issue
   triage" — derselbe Ablauf, ohne Timer.
 - **Repo generisch**: das Repo `R` kommt aus dem Brief/Prompt; der lokale
@@ -63,18 +66,47 @@ gh label create "open questions" --repo <R> --description "Plan hat offene Owner
 ## Auswahl
 
 ```bash
-gh issue list --repo <R> --state open --limit 100 --json number,title,body,labels,author,comments,updatedAt
+gh issue list --repo <R> --state open --limit 100 --json number,title,body,labels,milestone,author,comments,updatedAt
 gh pr list --repo <R> --state open --json number,title,author
 ```
 
-- **Neue Issues**: kein Label aus `ready to ride on`, `open questions`,
-  `owner-verdict`, `reporter-verdict`, `wontfix`, `duplicate`, `not now`.
-  Issues mit einem Ausschluss-Label oder mit `ready to ride on` werden nie
-  angefasst.
+- **Neue Issues**: nur Tickets **ohne Milestone** (`milestone == null`) und
+  **ohne jegliches Label** (leeres `labels`-Array). Milestone und Label sind
+  Beleg, dass ein Ticket bereits verplant ist — ein Epic kann über Tage
+  laufen, und der Triage-Lauf darf diese Arbeit nicht berühren. Die frühere
+  Ausschluss-Liste (`ready to ride on`, `open questions`, `owner-verdict`,
+  `reporter-verdict`, `wontfix`, `duplicate`, `not now`) ist damit
+  abgedeckt: jedes dieser Tickets trägt ein Label und wird in der
+  Neu-Auswahl nie angefasst.
+- Die Filter gelten nur für die **Neu-Auswahl**. Der Rückweg aus
+  `open questions` (unten) bleibt unverändert: ein neuerer Repo-Owner-
+  Kommentar löst die Neuplanung aus, unabhängig von Milestone oder
+  weiteren Labels.
 - **Deckel**: Konstante `MAX_NEW_ISSUES_PER_RUN = 5` — höchstens fünf neue
   Issues pro Lauf, **älteste zuerst** (aufsteigend nach Issue-Nummer). Der
   Rest bleibt für den nächsten Tag.
 - **Offene PRs** (`gh pr list`): nur berichten, nie planen oder labeln.
+
+## Baseline vor dem Lauf (schmutziger Klon ⇒ Skip)
+
+Vor dem ersten Dispatch:
+
+```bash
+git -C <clone> fetch --quiet origin
+git -C <clone> status --porcelain
+git -C <clone> log origin/<trunk>..HEAD
+```
+
+Ist eine der beiden letzten Ausgaben **nicht leer** (schmutziges Working
+Copy oder lokale Commits ohne Push), endet der Lauf **sofort** mit genau der
+Meldung `Klon schmutzig — übersprungen`: keine Planner-/Reviewer-Dispatches,
+keine Kommentare, keine Labels. Ein schmutziger Klon ist Beleg laufender
+Agent-Arbeit (z. B. ein Epic über mehrere Tage) — der Planner dürfte diesen
+Zustand nicht als Code-Evidenz lesen. Beim **Tageslauf** fällt diese Prüfung
+in den Guard `scripts/issue-triage-guard.sh`, der sie **vor dem
+Agent-Start** ausführt und eine Agent-Session gar nicht erst anlässt
+(Abschnitt Timer); der Agent wiederholt sie für **manuelle Läufe**. Der
+End-of-Run-Integritätscheck (unten) bleibt als zweite Sicherung.
 
 ## Je Issue — neue Tickets
 
@@ -261,6 +293,10 @@ Phase 5 von `/issue`.
 
 ## Rückweg aus `open questions` (nur Repo-Owner)
 
+Der Rückweg ist vom Auswahl-Filter (Milestone/Label) **ausgenommen**: er
+greift auch bei Tickets mit Milestone oder weiteren Labels — maßgeblich ist
+allein der neuere Repo-Owner-Kommentar.
+
 Ein Issue mit Label `open questions` und vorhandenem Marker-Kommentar wird
 nur dann neu geplant, wenn **ein Kommentar des Repo-Owners** (Autor ==
 Owner-Login) **neuer ist als der Marker-Kommentar** (Vergleich über
@@ -294,6 +330,9 @@ lassen.
 - Keine Pipeline-Implementierungsphase: `issue-worker` wird **nie** gestartet.
 - Kein Kommentar außer dem einen Marker-Plan-Kommentar (Updates in place).
 - Keine Änderung an `owner-verdict`- oder `reporter-verdict`-Issues.
+- Kein Start bei schmutzigem Klon: Baseline nicht leer ⇒ sofortiger Abbruch
+  mit `Klon schmutzig — übersprungen` (Tageslauf: der Guard dispatcht gar
+  nicht erst).
 - Keine Stufe-2-Logik (kein automatisches Umsetzen).
 - **Keine Credential-Stores lesen oder zitieren** (`~/.local/share/opencode/auth.json`,
   `~/.ssh`, Key-Dateien, `~/.config/opencode/service.json`): Plane und
@@ -308,7 +347,8 @@ lassen.
 
 Weil `issue-planner`/`issue-reviewer` Shell `*` erlauben, prüft der Labeler
 **am Ende jedes Laufs** die Integrität des Ziel-Klons. Vor dem ersten
-Dispatch dieselben zwei Befehle als Basiszeile festhalten und am Ende
+Dispatch dieselben zwei Befehle als Basiszeile festhalten (Baseline-Abschnitt
+oben — ist die schon nicht leer, endet der Lauf vorher mit Skip) und am Ende
 vergleichen:
 
 ```bash
@@ -341,39 +381,55 @@ Kurzer Absatz (Automation-Output):
 Der Automation-Eintrag ist Laufzeit-Zustand des OpenCode-Service (nicht
 versionierbar) und wird einmalig auf dem Host angelegt — **Aktivierung nur
 für `polished-recognition`** (keine Automation für `opencode-helpers`).
-Der Eintrag läuft im Verzeichnis des Repo-Klons. Zuerst eine Eltern-Session
-in diesem Verzeichnis anlegen (die Runtime verlangt für ein Prompt-Ziel mit
-`subagent` eine Eltern-Session; ohne `sessionID` antwortet die API mit
-„A prompt to a subagent needs a session to be its parent"), dann den
-Automation-Eintrag mit deren `sessionID` anlegen:
+Der Eintrag läuft im Verzeichnis des Repo-Klons.
+
+**Guard vor dem Agent-Start:** die Aktion ist eine **Shell-Aktion**
+(`{"type": "shell", "command": …}`), kein Prompt-Ziel mehr: sie ruft das
+versionierte Skript `scripts/issue-triage-guard.sh` auf, das den Klon
+prüft (Baseline, Abschnitt oben) und nur bei sauberem Klon den Agenten
+dispatcht — ein schmutziger Klon lässt **gar keine Agent-Session**
+entstehen. Argument ist der lokale Klon; `TRUNK` überschreibt den
+Trunk-Branch (Default `main`), `TRIAGE_AGENT`/`TRIAGE_MODEL` die Pins.
+Clean-Pfad des Skripts:
 
 ```bash
-opencode api post /api/session --data '{
-  "title": "polished-recognition — daily issue triage",
-  "location": {"directory": "/home/georg/repos/georgernstgraf/polished-recognition"}
-}'
-# -> data.id = ses_...
+opencode run --agent issue-labeler --model deepseek/deepseek-flash \
+  --archived --title "<R> — daily issue triage" \
+  "Daily issue triage for <R>. Load the issue-triage skill and follow it for repo <R> (local clone: this directory). Report results in one short paragraph."
+```
 
+`opencode run` akzeptiert den `mode: subagent`-Agenten als primären Agenten
+(verifiziert 2026-12-29); `--archived` hält die Tages-Session aus den
+Sitzungslisten. Anlage des Eintrags:
+
+```bash
 opencode api post /api/experimental/automation --data '{
-  "sessionID": "ses_...",
   "directory": "/home/georg/repos/georgernstgraf/polished-recognition",
   "name": "polished-recognition — daily issue triage",
   "trigger": {"type": "cron", "cron": "0 4 * * *", "tz": "Europe/Vienna"},
-  "action": {"type": "prompt",
-             "prompt": "Daily issue triage for georgernstgraf/polished-recognition. Load the issue-triage skill and follow it for repo georgernstgraf/polished-recognition (local clone: this directory). Report results in one short paragraph.",
-             "to": {"subagent": "issue-labeler", "model": "deepseek/deepseek-flash"}}
+  "action": {"type": "shell",
+             "command": "/home/georg/repos/georgernstgraf/opencode-helpers/scripts/issue-triage-guard.sh /home/georg/repos/georgernstgraf/polished-recognition"}
 }'
 ```
 
-- `cron: "0 4 * * *"`, `tz: "Europe/Vienna"` (täglich 04:00), Modell-Pin
-  explizit (`model: deepseek/deepseek-flash`, Regel „Headless Agent Jobs" in
-  `AGENTS.global.md`).
-- **Kein `timeout` im Payload**: laut OpenAPI-Schema gilt
-  `Automation.CreatePayload.timeout` nur für Code-/Shell-Aktionen („Max run
-  duration for code and shell only"). Die Kostengrenze sind der Deckel
+- `cron: "0 4 * * *"`, `tz: "Europe/Vienna"` (täglich 04:00). Der
+  Modell-Pin liegt im Skript (`--model deepseek/deepseek-flash`, Regel
+  „Headless Agent Jobs" in `AGENTS.global.md`). `sessionID` und eine
+  Eltern-Session werden nicht mehr gebraucht (`Automation.CreatePayload`
+  verlangt nur `name`/`trigger`/`action` — OpenAPI-Schema, geprüft
+  2026-12-29).
+- **Kein `timeout` im Payload**: ein hartes Timeout würde einen Lauf
+  mitten im Plan-Review töten. Die Kostengrenze sind der Deckel
   `MAX_NEW_ISSUES_PER_RUN = 5` und der 5-Runden-Plan-Review.
+- **Verifikation/Austausch**: der Endpunkt
+  `POST /api/experimental/automation/<id>/run` feuert einen Eintrag sofort
+  (Smoke-Test ohne Warten auf 04:00); beim Umstellen neu anlegen, per
+  Run-Endpunkt verifizieren, dann den alten Eintrag löschen
+  (`DELETE /api/experimental/automation/<id>`) — keine Lücke, kein
+  Doppellauf.
 - Das Muster ist repo-generisch: für ein anderes Repo einen weiteren
-  Automation-Eintrag mit dessen `directory` und Repo im Prompt anlegen.
+  Automation-Eintrag mit dessen `directory` und Klon als Guard-Argument
+  anlegen.
 
 ## Ausblick Stufe 2 (nur Notiz, nicht implementieren)
 
@@ -389,9 +445,14 @@ gebaut.
 
 - [ ] Labels `ready to ride on` und `open questions` existieren im Repo `R`
       und werden gequotet verwendet.
+- [ ] Neu-Auswahl nur Tickets **ohne Milestone und ohne jegliches Label**;
+      gelabelte/verplante Tickets blieben unangetastet; offene PRs nur
+      berichtet.
+- [ ] Baseline geprüft (manuell im Agent, Tageslauf im Guard): schmutziger
+      Klon oder unpushed Commits ⇒ `Klon schmutzig — übersprungen`, keine
+      Dispatches.
 - [ ] Höchstens `MAX_NEW_ISSUES_PER_RUN = 5` neue Issues (älteste zuerst)
-      wurden bearbeitet; Ausschluss-Labels und `ready to ride on` blieben
-      unangetastet; offene PRs nur berichtet.
+      wurden bearbeitet.
 - [ ] Jedes bearbeitete Issue trägt genau eines der beiden Labels und genau
       einen Marker-Kommentar `<!-- issue-triage-plan -->` mit Plan +
       Triage-Ergebnis (Re-Run: in place aktualisiert).

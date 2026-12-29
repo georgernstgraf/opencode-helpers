@@ -9,12 +9,18 @@ Hermetic and host-independent: no network, no GitHub, no live instance. It pins:
    (no `git *`, no push/commit); subagents allowed are exactly `issue-planner`
    and `issue-reviewer` (never `issue-worker`).
 3. `skills/issue-triage/SKILL.md` carries the binding rules: both labels, the
-   marker comment, `MAX_NEW_ISSUES_PER_RUN = 5`, the foreign-author and epic
-   rules, the plan-review loop (fresh session, max 5 rounds, only `approved`
-   passes), the owner-only return path with its full sieve + plan-review chain,
-   the end-of-run integrity check and the host-local automation payload.
+   marker comment, the milestone-free and label-free selection (claimed
+   tickets — milestones/labels — are never triaged), `MAX_NEW_ISSUES_PER_RUN = 5`,
+   the foreign-author and epic rules, the plan-review loop (fresh session, max 5
+   rounds, only `approved` passes), the owner-only return path (exempt from the
+   selection filters) with its full sieve + plan-review chain, the dirty-clone
+   baseline skip, the end-of-run integrity check and the guard-first automation
+   payload.
+4. `scripts/issue-triage-guard.sh` checks the clone (fetch, porcelain,
+   rev-list) BEFORE any agent dispatch and only then starts the agent run.
 """
 
+import os
 import re
 import unittest
 from pathlib import Path
@@ -22,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENT = ROOT / "agents" / "issue-labeler.md"
 SKILL = ROOT / "skills" / "issue-triage" / "SKILL.md"
+GUARD = ROOT / "scripts" / "issue-triage-guard.sh"
 
 
 def frontmatter(text):
@@ -224,8 +231,10 @@ class AgentLabelerTest(unittest.TestCase):
     def test_agent_body_points_at_the_skill_and_limits(self):
         body = norm(self.text)
         self.assertIn("Lade den Skill `issue-triage` und folge ihm", body)
+        self.assertIn("ohne Milestone und ohne jegliches Label", body)
         self.assertIn("git -C <clone> status --porcelain", body)
         self.assertIn("git -C <clone> log origin/<trunk>..HEAD", body)
+        self.assertIn("Klon schmutzig — übersprungen", body)
         self.assertIn("Kein Issue anlegen, kein Issue schließen", body)
         self.assertIn("issue-worker", self.text)
 
@@ -251,13 +260,38 @@ class SkillTriageTest(unittest.TestCase):
             "<!-- issue-triage-plan -->",
             "MAX_NEW_ISSUES_PER_RUN = 5",
             "älteste zuerst",
-            "owner-verdict",
-            "wontfix",
-            "duplicate",
-            "not now",
             "gh label create",
             "gh issue edit",
             "gh api --method PATCH",
+        ):
+            self.assertIn(plain(needle), body, needle)
+
+    def test_skill_pins_milestone_and_label_free_selection(self):
+        body = plain(self.text)
+        for needle in (
+            "milestone,author,comments,updatedAt",
+            "ohne Milestone",
+            "milestone == null",
+            "ohne jegliches Label",
+            "leeres labels-Array",
+            "bereits verplant",
+            "Die Filter gelten nur für die Neu-Auswahl",
+            "unabhängig von Milestone oder weiteren Labels",
+        ):
+            self.assertIn(plain(needle), body, needle)
+        # the old exclusion list is gone from the selection rules
+        self.assertNotIn("kein Label aus", body)
+
+    def test_skill_pins_dirty_clone_baseline_skip(self):
+        body = plain(self.text)
+        for needle in (
+            "Baseline vor dem Lauf",
+            "git -C <clone> fetch --quiet origin",
+            "Klon schmutzig — übersprungen",
+            "keine Planner-/Reviewer-Dispatches",
+            "vor dem Agent-Start",
+            "scripts/issue-triage-guard.sh",
+            "manuelle Läufe",
         ):
             self.assertIn(plain(needle), body, needle)
 
@@ -310,6 +344,8 @@ class SkillTriageTest(unittest.TestCase):
         body = plain(self.text).lower()
         for needle in (
             "Rückweg aus `open questions`",
+            "vom Auswahl-Filter (Milestone/Label) ausgenommen",
+            "maßgeblich ist allein der neuere Repo-Owner-Kommentar",
             "Repo-Owners",
             "neuer ist als der Marker-Kommentar",
             "Kommentare anderer Autoren",
@@ -340,7 +376,10 @@ class SkillTriageTest(unittest.TestCase):
     def test_skill_pins_automation_payload_and_scope(self):
         body = plain(self.text)
         for needle in (
-            '"model": "deepseek/deepseek-flash"',
+            '"type": "shell"',
+            "--model deepseek/deepseek-flash",
+            "--agent issue-labeler",
+            "scripts/issue-triage-guard.sh",
             '"type": "cron"',
             '"cron": "0 4 * * *"',
             '"tz": "Europe/Vienna"',
@@ -351,6 +390,30 @@ class SkillTriageTest(unittest.TestCase):
             "/tmp/opencode-<username>/issue-triage/",
         ):
             self.assertIn(plain(needle), body, needle)
+
+    def test_guard_script_checks_baseline_before_dispatch(self):
+        self.assertTrue(GUARD.is_file(), "scripts/issue-triage-guard.sh missing")
+        self.assertTrue(os.access(GUARD, os.X_OK), "guard script not executable")
+        guard = GUARD.read_text(encoding="utf-8")
+        marks = {}
+        for key, needle in (
+            ("usage", "Usage: issue-triage-guard.sh <clone-dir>"),
+            ("fetch", "git fetch --quiet origin"),
+            ("porcelain", 'git status --porcelain'),
+            ("revlist", "git rev-list"),
+            ("skip", "Klon schmutzig — übersprungen"),
+            ("dispatch", "exec opencode run --agent"),
+        ):
+            marks[key] = guard.find(needle)
+            self.assertGreaterEqual(marks[key], 0, needle)
+        # checks run strictly before the dispatch, skip exits without dispatch
+        self.assertLess(marks["fetch"], marks["porcelain"])
+        self.assertLess(marks["porcelain"], marks["revlist"])
+        self.assertLess(marks["revlist"], marks["dispatch"])
+        self.assertLess(guard.find("exit 0"), marks["dispatch"])
+        self.assertIn("--model \"$MODEL\"", guard)
+        self.assertIn('MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash}"', guard)
+        self.assertIn("set -euo pipefail", guard)
 
     def test_skill_has_no_shared_tmp_opencode_literal(self):
         self.assertNotIn("/tmp/opencode/", self.text)

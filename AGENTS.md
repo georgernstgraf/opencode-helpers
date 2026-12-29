@@ -142,8 +142,11 @@ Natural language: "issue pipeline", "run the pipeline for issue N"
 **Issue Triage** — daily, unattended triage run for a GitHub repo: the
 `issue-labeler` agent runs `issue-triage` (planner, question sieve, and the
 autonomous plan-review loop before `ready to ride on`) and labels new tickets
-`ready to ride on` or `open questions`. It never implements or closes. The
-daily timer (host-local OpenCode automation, 04:00 Europe/Vienna) starts the
+`ready to ride on` or `open questions`. New tickets = milestone-free and
+label-free only (claimed tickets are left alone); a dirty clone skips the run
+— the host-local timer checks this via `scripts/issue-triage-guard.sh` before
+any agent session starts. It never implements or closes. The daily timer
+(host-local OpenCode automation, 04:00 Europe/Vienna) starts the
 same agent. Natural language: "issue triage", "täglicher Triage-Lauf",
 "Issues labeln", "triage die offenen Issues von <repo>"
   → load and execute the `issue-triage` skill.

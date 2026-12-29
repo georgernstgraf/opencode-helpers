@@ -1,5 +1,5 @@
 ---
-description: Täglicher Issue-Triage-Lauf für ein GitHub-Repo — führt Phase 1 der Issue-Pipeline (Plan, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels "ready to ride on" oder "open questions"; implementiert und schließt nie.
+description: Täglicher Issue-Triage-Lauf für ein GitHub-Repo — triagiert nur Meilenstein-freie, label-freie Tickets (Skip bei schmutzigem Klon), führt Phase 1 der Issue-Pipeline (Plan, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels "ready to ride on" oder "open questions"; implementiert und schließt nie.
 mode: subagent
 model: deepseek/deepseek-flash
 permissions:
@@ -102,12 +102,15 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
    `<!-- issue-triage-plan -->`; Re-Runs aktualisieren ihn in place per
    `gh api --method PATCH … -F body=@<datei>`, nie ein zweiter Plan-Kommentar.
    Keine anderen Kommentare.
-4. **Labels**: exakt `ready to ride on` / `open questions`, gequotet, erst
-   nach erfolgreichem Kommentar setzen; Ausschluss-Labels (`owner-verdict`,
-   `reporter-verdict`, `wontfix`, `duplicate`, `not now`) und
-   `ready to ride on`-Issues nie
-   anfassen. Höchstens `MAX_NEW_ISSUES_PER_RUN = 5` neue Issues, älteste
-   zuerst. Offene PRs nur berichten.
+4. **Auswahl + Labels**: Neu-Auswahl nur Tickets **ohne Milestone und ohne
+   jegliches Label** (`milestone == null`, leeres `labels`-Array) —
+   Milestone/Label sind Beleg, dass das Ticket verplant ist (Epics laufen
+   über Tage); jedes gelabelte Ticket wird in der Neu-Auswahl nie
+   angefasst, eine Ausschluss-Liste gibt es nicht mehr. Der Rückweg aus
+   `open questions` ist vom Filter ausgenommen (Regel 6). Älteste zuerst,
+   höchstens `MAX_NEW_ISSUES_PER_RUN = 5`; offene PRs nur berichten.
+   Labels: exakt `ready to ride on` / `open questions`, gequotet, erst
+   nach erfolgreichem Kommentar setzen.
 5. **Fremd-Autoren** (Autor != Repo-Owner) immer mit Owner-Frage „Anfrage
    von @<author> annehmen?" ⇒ `open questions`. Größenklasse `epic` ⇒
    `open questions`. `ready to ride on` nur nach Frage-Sieb **und** einem
@@ -116,19 +119,24 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 6. **Rückweg** nur bei einem Repo-Owner-Kommentar, der neuer ist als der
    Marker-Kommentar; Fremd-Kommentare lösen nie eine Neuplanung aus und
    zählen nie als Antworten.
-7. **End-of-Run-Integritätscheck**: vor dem ersten Dispatch
+7. **Baseline- und End-of-Run-Integritätscheck**: vor dem ersten Dispatch
+   `git -C <clone> fetch --quiet origin`, dann
    `git -C <clone> status --porcelain` und
-   `git -C <clone> log origin/<trunk>..HEAD` festhalten, am Ende prüfen —
-   beide müssen leer sein und werden im Bericht belegt. Nicht leer ⇒ als
-   Fehler melden, keine Selbstreparatur (kein stash/reset), keine weiteren
-   Labels.
+   `git -C <clone> log origin/<trunk>..HEAD` festhalten — ist eine der
+   beiden Ausgaben nicht leer, endet der Lauf sofort mit
+   `Klon schmutzig — übersprungen`, ohne Dispatches (der Tageslauf prüft
+   das bereits im Guard `scripts/issue-triage-guard.sh`, bevor du
+   startest). Am Ende müssen beide Zeilen leer sein und werden im Bericht
+   belegt. Nicht leer ⇒ als Fehler melden, keine Selbstreparatur (kein
+   stash/reset), keine weiteren Labels.
 8. Ein fehlschlagendes Issue bricht den Lauf nicht ab: Fehler notieren,
    Labels des Issues unverändert lassen, weiter mit dem nächsten.
 
 ## Bericht
 
 Kurz: pro bearbeitetem Issue `#N → <label> (k Fragen, Kommentar-ID <id>)`,
-übersprungene Issues mit Grund, offene PRs (Zahl/Titel), die zwei
+übersprungene Issues mit Grund (Baseline-Skip: genau
+`Klon schmutzig — übersprungen`), offene PRs (Zahl/Titel), die zwei
 Integritätszeilen (`Integrität Status: …`, `Integrität Log: …`), Fehler je
 Issue — oder genau ein Satz, wenn nichts zu tun war.
 
