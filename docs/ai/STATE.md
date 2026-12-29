@@ -3,14 +3,16 @@ type: State
 title: Project State
 description: Current status of the opencode-helpers skills and helpers.
 tags: [helpers, state]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-27T09:51:17Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-29T11:10:00Z }
 status: stable
 ---
 # Project State
 
-Current status as of 2026-12-27.
+Current status as of 2026-12-29.
 
 ## Current Focus
+**Triage-Auswahl Meilenstein-frei/label-frei + Guard-Skip (#180, 2026-12-29) — CLOSING:** Der tägliche Triage-Lauf triagiert neue Tickets nur noch **ohne Milestone und ohne jegliches Label** (alte Ausschluss-Liste entfällt; Milestone/Label = verplant, Epics laufen über Tage); der Rückweg aus `open questions` bleibt vom Filter ausgenommen (Owner-Entscheid). Neu `scripts/issue-triage-guard.sh`: der Automation-Eintrag ist eine **Shell-Aktion**, der Guard prüft den Klon (fetch, porcelain, rev-list) **vor dem Agent-Start** und skippt bei Befund mit `Klon schmutzig — übersprungen` ohne Agent-Session; Clean-Pfad dispatcht `opencode run --agent issue-labeler --model deepseek/deepseek-flash --archived`. Agent-Baseline für manuelle Läufe in drei Einzelaufrufen (kein `cd`/`&&`); Freigaben um `git -C * fetch*` + `whoami` erweitert. Timer auf think ersetzt: `aut_2c393621a0011XGh4o8tVggYTq` (Cron `0 4 * * *` Europe/Vienna, Eltern-Session `ses_d3c6cd484ffeYE9FT8e3M2rDYM`), alt `aut_2af0cb3b6001zgI7GK6SWR567j` gelöscht. Befund: die Runtime verlangt `sessionID` auch für Shell-Aktionen („A shell action needs a session“), das OpenAPI-Schema listet es nur optional. Verifikation: 19 Triage-Tests + Suite 267 grün; Guard-Skip-Pfade live auf think geprüft; Smoke-Run des neuen Eintrags endete korrekt „Nichts zu tun“ (alle offenen Tickets getragt Labels, Rückweg #129/#130 ohne neue Owner-Kommentare). Commits `a6f56c6`, `64e2012`, `a3d308d` plus dieser Persistenz-Commit. Der Issue schließt mit diesem Persistenz-Commit.
+
 **Triage-Plan-Übernahme in der Issue-Pipeline (#179, 2026-12-27) — CLOSING:** `/issue <N>` erkennt einen vorhandenen Triage-Plan (Marker-Kommentar `<!-- issue-triage-plan -->` + Label `open questions`/`ready to ride on`) und übernimmt ihn per neuem State-Subkommando `pipeline-state.py adopt --comment <id> --label "<label>"`, statt Planner und Frage-Sieb neu zu starten: bei `open questions` geht es direkt in die Owner-Runde mit den „Verbleibende Owner-Fragen“ aus dem Triage-Ergebnis (Transparenzzeilen aus „Bereits geklärt“), ein frischer Planner faltet die Antworten ein, der Marker-Kommentar wird in place aktualisiert (Marker bleibt erste Zeile), das Label wechselt auf `ready to ride on`, dann normaler Plan-Review-Loop; bei `ready to ride on` direkt Phase 3 (Implementierung). Ohne Marker/Label normaler Ablauf. Guards: vier `adopt`-State-Tests + `TriageHandoffTest` in `tests/test_issue_pipeline.py`, Querverweis in `skills/issue-triage/SKILL.md`. Verifikation: 50 Pipeline-/Triage-Tests grün, Gesamt-Suite grün, `okf-check --root docs/ai` Exit 0. Der Issue schließt mit diesem Persistenz-Commit.
 
 **Täglicher Issue-Triage-Lauf (#336, 2026-12-25) — CLOSING:** Neuer beworbener Skill
