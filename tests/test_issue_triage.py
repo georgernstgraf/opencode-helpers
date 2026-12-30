@@ -7,8 +7,9 @@ Hermetic and host-independent: no network, no GitHub, no live instance. It pins:
    `/tmp/opencode-*/**`; shell only `gh *` with the destructive `gh` denies and
    the `gh api` PATCH exception after it; the status script is allowed only as
    the anchored `sync` form under the real `issue-workflow` script path
-   (`$HOME`, `~`, `/home/*`; `set`, `show`, repository-wide `sync` and generic
-   `python3` stay denied); git only for narrow read/sync patterns (no `git *`,
+   (`$HOME` and `~` only — no wildcard inside the path, so `..` cannot reach
+   an agent-writable directory; `set`, `show`, repository-wide `sync` and
+   generic `python3` stay denied); git only for narrow read/sync patterns (no `git *`,
    no push/commit); subagents allowed are exactly `issue-planner` and
    `issue-reviewer` (never `issue-worker`).
 3. `skills/issue-triage/SKILL.md` carries the binding rules: both labels, the
@@ -239,7 +240,7 @@ class AgentLabelerTest(unittest.TestCase):
 
     def test_status_sync_is_anchored_to_the_real_script(self):
         suffix = ".config/opencode/skills/issue-workflow/scripts/issue-status.py"
-        for home in ("$HOME", "~", "/home/georg"):
+        for home in ("$HOME", "~"):
             command = "python3 {}/{script} sync 1 --repo owner/repo".format(
                 home, script=suffix
             )
@@ -252,6 +253,12 @@ class AgentLabelerTest(unittest.TestCase):
             "issue-status.py set 1 Done",
             "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/"
             "issue-status.py show --repo owner/repo",
+            # An expanded path is not prescribed; a wildcard inside the path
+            # would let `..` reach the agent-writable /tmp/opencode-* tree.
+            "python3 /home/georg{script} sync 1 --repo owner/repo".format(script=suffix),
+            "python3 /home/georg/../../tmp/opencode-georg/issue-triage{script} sync 1".format(
+                script=suffix
+            ),
         ]
         for command in denied:
             self.assertEqual(last_effect(self.rules, "shell", command), "deny", command)
@@ -261,6 +268,10 @@ class AgentLabelerTest(unittest.TestCase):
             if action == "shell" and effect == "allow"
         ]
         self.assertNotIn("python3 */issue-status.py *", allows)
+        for pattern in allows:
+            if pattern.startswith("python3 "):
+                # The script path must be fixed: no `*` before the argument tail.
+                self.assertNotIn("*", pattern.rsplit(" sync ", 1)[0], pattern)
 
     def test_agent_body_points_at_the_skill_and_limits(self):
         body = norm(self.text)

@@ -43,9 +43,6 @@ permissions:
     resource: "python3 ~/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"
     effect: allow
   - action: shell
-    resource: "python3 /home/*/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"
-    effect: allow
-  - action: shell
     resource: "git status*"
     effect: allow
   - action: shell

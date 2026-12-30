@@ -669,9 +669,11 @@ class SkillTextPinsTest(unittest.TestCase):
         for pattern in (
             'resource: "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
             'resource: "python3 ~/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
-            'resource: "python3 /home/*/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
         ):
             self.assertIn(pattern, agent)
+        # A wildcard inside the script path lets `..` reach an agent-writable
+        # directory, so the path part of these rules has to stay fixed.
+        self.assertNotIn('resource: "python3 /home/*/', agent)
         self.assertNotIn('resource: "python3 */issue-status.py *"', agent)
         agents = AGENTS.read_text(encoding="utf-8")
         self.assertIn("issue-status.py sync", agents)
