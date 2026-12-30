@@ -131,12 +131,13 @@ The following skills have NO slash commands. Invoke them by natural language:
     ends the calling session. There is no manual `opencode upgrade`: the
     service upgrades itself via `ExecStartPre`, the bots via `npx …@latest`.
 
-**Issue Pipeline** — has the slash command `/issue <N>`: a flash agent plans
-the issue with the user, an independent reviewer verifies the plan, a flash
-agent implements it, the reviewer checks the code, and the issue is closed.
-From the approved plan to the close it runs without asking. Without a number,
-`/issue` lists the open issues of the current repository to pick from.
-Natural language: "issue pipeline", "run the pipeline for issue N"
+**Issue Pipeline** — has the slash command `/issue`: a flash agent plans the
+issue with the user, an independent reviewer verifies the plan, a flash agent
+implements it, the reviewer checks the code, and the issue is closed. From
+the approved plan to the close it runs without asking. `/issue` takes the
+issue number or a description of the issue (`/issue the flaky audio test`);
+with no argument it lists the open issues of the current repository to pick
+from. Natural language: "issue pipeline", "run the pipeline for issue N"
   → load and execute the `issue-pipeline` skill.
 
 **Issue Triage** — daily, unattended triage run for a GitHub repo: the

@@ -157,7 +157,7 @@ name is taken by another user). The pipeline state and the plan file live
 there, never in the repository:
 
 ```bash
-STATE="python3 ~/.config/opencode/skills/issue-pipeline/scripts/pipeline-state.py --tmpdir <dir>"
+STATE="python3 $HOME/.config/opencode/skills/issue-pipeline/scripts/pipeline-state.py --tmpdir <dir>"
 TARGET="--repo <owner>/<repo> --issue <N>"
 $STATE init $TARGET
 ```

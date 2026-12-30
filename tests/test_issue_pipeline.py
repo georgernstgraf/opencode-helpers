@@ -136,6 +136,15 @@ class ReviewerHygieneTest(unittest.TestCase):
         self.assertNotIn("skips its cold read", skill)
         self.assertIn("never reused", skill)
 
+    def test_command_leaves_the_sessions_to_the_skill(self):
+        """/issue restated the per-level split; #176 then moved the plan review
+        to a fresh session and the command kept the old sentence (#182)."""
+        command = (ROOT / "commands" / "issue.md").read_text(encoding="utf-8")
+        flat = " ".join(command.split())
+        self.assertIn("The skill owns", flat)
+        self.assertNotIn("Frage-Sieb", flat)
+        self.assertNotIn("per level", flat)
+
 
 class TriageHandoffTest(unittest.TestCase):
     """A triaged issue carries a marker plan comment and one triage label;
@@ -224,6 +233,34 @@ class PipelineStateTest(unittest.TestCase):
 
     def rounds(self):
         return json.loads(self.state("show").stdout)["rounds"]
+
+    def test_documented_snippet_runs_verbatim(self):
+        """The STATE/TARGET lines of SKILL.md run as written. A `~` inside the
+        double-quoted assignment stays literal, so `$STATE` looked for
+        `<cwd>/~/.config/…` (#182)."""
+        lines = [
+            line for line in SKILL.read_text(encoding="utf-8").splitlines()
+            if line.startswith(("STATE=", "TARGET=")) or line == "$STATE init $TARGET"
+        ]
+        self.assertEqual(len(lines), 3, lines)
+        home = os.path.join(self.base, "home")
+        skills = os.path.join(home, ".config", "opencode", "skills")
+        os.makedirs(skills)
+        os.symlink(ROOT / "skills" / "issue-pipeline",
+                   os.path.join(skills, "issue-pipeline"))
+        script = "\n".join(
+            line.replace("<dir>", self.base)
+                .replace("<owner>/<repo>", "owner/repo")
+                .replace("<N>", "7")
+            for line in lines
+        )
+        result = subprocess.run(
+            ["bash", "-c", script], cwd=self.repo,
+            env=dict(os.environ, HOME=home), capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("NEW planning"), result.stdout)
+        self.assertEqual(json.loads(self.state("show").stdout)["issue"], "7")
 
     def test_init_is_idempotent(self):
         self.assertEqual(self.init().stdout.strip(), "NEW planning")
