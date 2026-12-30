@@ -84,3 +84,6 @@ su-services()  { systemctl --user list-units --type=service --no-pager --no-lege
 
 # === Git ===
 alias git-acp='git add . && git commit -mACP && git push'
+
+# === new issue ===
+alias vi='vim /tmp/issue.md'
