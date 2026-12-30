@@ -3,7 +3,7 @@ type: Pitfalls
 title: Pitfalls
 description: Things that do not work, subtle bugs and non-obvious constraints.
 tags: [helpers, pitfalls]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
 status: stable
 ---
 # Pitfalls
@@ -267,7 +267,7 @@ Fund aus #155/#158 (fremde State-Files blockierten `comment`/`enter`/`show`);
 in #158 behoben (`--repo/--issue`-Selektor an allen State-Subkommandos,
 `archive`-Subkommando) — Details im Archiv: [HISTORY.md](HISTORY.md).
 
-## Commands und dokumentierte Shell-Snippets (2026-12-30, #182)
+## Commands, Shell-Snippets und das Pipeline-State-Skript (2026-12-30, #182)
 
 - **Ein `~` in einer doppelgequoteten Zuweisung bleibt literal.**
   `STATE="python3 ~/.config/…/pipeline-state.py …"` expandiert die Tilde
@@ -292,3 +292,18 @@ in #158 behoben (`--repo/--issue`-Selektor an allen State-Subkommandos,
   (`tests/test_commands.py`) und
   `ReviewerHygieneTest.test_command_leaves_the_sessions_to_the_skill`
   (`tests/test_issue_pipeline.py`).
+- **Änderungen an `pipeline-state.py` warten, bis keine Session eine Pipeline
+  treibt.** Eine laufende Pipeline führt das Skript bei jedem State-Aufruf
+  live über den Symlink `~/.config/opencode/skills` (→ `skills/` des Repos)
+  aus — so steht es im `STATE=…`-Snippet oben; ein Edit am Working Tree
+  greift damit sofort im nächsten Aufruf, auch mitten in einer Phase. Vor dem
+  Edit feststellen, welche State-Files noch belegt sind
+  (`ls /tmp/opencode-<username>/issue-pipeline/*.json`, alles außerhalb
+  `archive/`), und je Ticket über `sessions.find` (Agent, Verzeichnis,
+  `#<N>` im Titel) prüfen, ob noch eine Session den Lauf treibt (`state`
+  `active` vs. `idle`). **Ein `closing`-State, der nur auf den Owner wartet,
+  ist kein laufender Lauf** („User action needed“: der State bleibt
+  absichtlich in `closing` liegen, damit `/issue <N>` mit
+  `RESUME closing` weiterläuft). Beleg #182: der `init`-Hinweis wartete, bis
+  der Lauf `polished-recognition#330` archiviert war (2026-12-30, 18:16 CET)
+  und für `#361`/`#343` keine Session gefunden wurde; gelandet in `f7f041b`.

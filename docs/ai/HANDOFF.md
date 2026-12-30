@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Open tasks for the next session.
 tags: [helpers, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
 status: stable
 ---
 Open tasks:
@@ -99,35 +99,6 @@ Open tasks:
         vs. AppData), Fleet-File dorthin symlinken/kopieren und
         `opencode mcp list` gegenprüfen; solange läuft swift ohne
         Fleet-Config weiter.
-
-16. [ ] #182 Folge (bewusst sequenziert, nicht in #182 gebaut; der Issue
-        bleibt offen, bis das drin ist): `pipeline-state.py init` druckt
-        `NEW planning` auch für ein Ticket, das schon einen Triage-Plan trägt
-        (Marker-Kommentar + Label) — die Triage-Übernahme (#179) adoptiert ihn
-        richtig, nur der Wortlaut liest sich, als starte die Planung. Ändern:
-        - `skills/issue-pipeline/scripts/pipeline-state.py` (`cmd_init`,
-          `print("NEW planning")`, Stand `be6b77a`: Z. 153): nach
-          `NEW planning` einen Hinweis drucken, z. B.
-          `NEW planning (no local state — check the ticket for a triage plan first)`
-        - `skills/issue-pipeline/SKILL.md`: Satz „`init` prints `NEW planning`
-          or `RESUME <phase>`“ (Stand `be6b77a`: Z. 169) nachziehen
-        - `tests/test_issue_pipeline.py`: die fünf Assertions, die auf genau
-          `"NEW planning"` vergleichen (`grep -n 'NEW planning'`; Stand
-          `be6b77a`: Z. 266, 355, 357, 454, 535; die `startswith`-Zeile 262
-          im Snippet-Test bleibt grün)
-        - **Trigger: nur, wenn auf dem Host keine Pipeline läuft** — ein
-          laufender Lauf führt das Skript live über den Symlink
-          `~/.config/opencode/skills` aus. Vor dem Edit prüfen:
-          `ls /tmp/opencode-<username>/issue-pipeline/*.json` (alles
-          außerhalb `archive/`) und je Datei das Feld `phase` lesen. Stand
-          2026-12-30 18:06 CET: `georgernstgraf-polished-recognition-330.json`
-          (`code_review`, live), `georgernstgraf-polished-recognition-343.json`
-          (`closing`), `georgernstgraf-polished-recognition-361.json`
-          (`planning`). Ein `closing`-State, der nur auf den Owner wartet,
-          ist kein laufender Lauf — entscheidend ist, ob eine Session den
-          Lauf gerade treibt (`sessions` MCP: `state` aktiv vs. `idle`).
-        - Danach: `python3 -m unittest discover -s tests` grün, `docs/ai` unter
-          #182 nachziehen, Issue schließen.
 
 Last updated: 2026-12-30.
 

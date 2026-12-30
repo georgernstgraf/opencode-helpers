@@ -3,13 +3,55 @@ type: History Archive
 title: History
 description: Chronological archive of superseded decisions and pruned entries.
 tags: [helpers, history]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-15T20:58:09Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
 status: stable
 ---
 # History
 
 Chronological archive of superseded decisions and pruned entries.
 Entries here are no longer active truth. Never delete from this file.
+
+## 2026-12-30 (SUPERSEDED 2026-12-30, origin: HANDOFF.md, reason: erledigt in #182 — `init`-Hinweis gelandet in `f7f041b`): Task 16 — `pipeline-state.py init` nennt nach `NEW planning` den Triage-Check
+
+16. [ ] #182 Folge (bewusst sequenziert, nicht in #182 gebaut; der Issue
+        bleibt offen, bis das drin ist): `pipeline-state.py init` druckt
+        `NEW planning` auch für ein Ticket, das schon einen Triage-Plan trägt
+        (Marker-Kommentar + Label) — die Triage-Übernahme (#179) adoptiert ihn
+        richtig, nur der Wortlaut liest sich, als starte die Planung. Ändern:
+        - `skills/issue-pipeline/scripts/pipeline-state.py` (`cmd_init`,
+          `print("NEW planning")`, Stand `be6b77a`: Z. 153): nach
+          `NEW planning` einen Hinweis drucken, z. B.
+          `NEW planning (no local state — check the ticket for a triage plan first)`
+        - `skills/issue-pipeline/SKILL.md`: Satz „`init` prints `NEW planning`
+          or `RESUME <phase>`“ (Stand `be6b77a`: Z. 169) nachziehen
+        - `tests/test_issue_pipeline.py`: die fünf Assertions, die auf genau
+          `"NEW planning"` vergleichen (`grep -n 'NEW planning'`; Stand
+          `be6b77a`: Z. 266, 355, 357, 454, 535; die `startswith`-Zeile 262
+          im Snippet-Test bleibt grün)
+        - **Trigger: nur, wenn auf dem Host keine Pipeline läuft** — ein
+          laufender Lauf führt das Skript live über den Symlink
+          `~/.config/opencode/skills` aus. Vor dem Edit prüfen:
+          `ls /tmp/opencode-<username>/issue-pipeline/*.json` (alles
+          außerhalb `archive/`) und je Datei das Feld `phase` lesen. Stand
+          2026-12-30 18:06 CET: `georgernstgraf-polished-recognition-330.json`
+          (`code_review`, live), `georgernstgraf-polished-recognition-343.json`
+          (`closing`), `georgernstgraf-polished-recognition-361.json`
+          (`planning`). Ein `closing`-State, der nur auf den Owner wartet,
+          ist kein laufender Lauf — entscheidend ist, ob eine Session den
+          Lauf gerade treibt (`sessions` MCP: `state` aktiv vs. `idle`).
+        - Danach: `python3 -m unittest discover -s tests` grün, `docs/ai` unter
+          #182 nachziehen, Issue schließen.
+
+- **Erledigt (2026-12-30, `f7f041b`)**: `cmd_init` druckt für einen frischen
+  State `NEW planning (no local state — check the ticket for a triage plan
+  first)`; der `init`-Satz in `SKILL.md` und die fünf exakten Assertions
+  (Konstante `NEW_STATE`) sind nachgezogen. Gelandet, als keine Session mehr
+  eine Pipeline trieb: Der State `polished-recognition#330` war um 18:16 CET
+  archiviert, für `#361` und `#343` fand `sessions.find` keine Session.
+  Das Skript nennt den Triage-Check nur (stdlib-only, hermetisch) —
+  DECISIONS 2026-12-30 (#182); die Warteregel steht in PITFALLS.
+- **Origin**: docs/ai/HANDOFF.md (Task 16); Grund: in #182 umgesetzt
+  (`f7f041b`) — erledigte Aufgaben bleiben nicht in HANDOFF.md.
 
 ## 2026-12-15 (SUPERSEDED 2026-12-15, origin: PITFALLS.md, reason: behoben in #158 — Selektor + `archive` umgesetzt, `7b3b919`): Issue-Pipeline State im geteilten per-User-`tmpdir`
 
