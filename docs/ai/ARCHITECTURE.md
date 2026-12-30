@@ -3,12 +3,12 @@ type: Architecture
 title: Architecture
 description: Living structural map of the system.
 tags: [helpers, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-25T21:43:17Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
 status: stable
 ---
 # Architecture
 
-Living structural map of the system as of 2026-12-25.
+Living structural map of the system as of 2026-12-30.
 Overwritten when structural changes occur during a session.
 
 ## Overview
@@ -39,7 +39,7 @@ persisted to a structured set of knowledge files in `docs/ai/`.
 | Command | Purpose | Delegates to |
 |---------|---------|-------------|
 | `/improve` | Planning-only analysis of commands/skills for inconsistencies | none |
-| `/issue` | Run issue N through the plan → plan review → implementation → code review → close pipeline; without a number, list the open issues to pick from | `issue-pipeline` |
+| `/issue` | Argument layer of the pipeline (plan → plan review → implementation → code review → close). Candidates are the open issues of the current repository (`gh issue list --state open --limit 100 --json number,title,labels,updatedAt`); `$ARGUMENTS` resolves to one of them — **a number** (`/issue 57`, also `owner/repo#57` for this repository) is the ticket number, **anything else** (`/issue the flaky audio-focus test`) describes the issue and is matched against titles and labels (a candidate's body is read only where that leaves the choice open), **empty** means every candidate matches. One match starts the pipeline; several show the ten most recently updated plus the total and ask via the `question` tool; none say so and offer the ten. The command restates no rule of the skill — sessions, rounds and briefs are the skill's (#182) | `issue-pipeline` |
 | `/knowledge-assess` | Assess student knowledge-check submissions | `knowledge-assessment` |
 | `/knowledge-exam` | Generate a German mini-exam from Git history | `knowledge-exam` |
 | `/knowledge-persist` | Persist session context into docs/ai/ files | `knowledge-persistence` |
@@ -50,7 +50,11 @@ Commands are discovered as **files**: `~/.config/opencode/commands/` for global
 use (symlink into this repo's `commands/`), `.opencode/commands/` per project;
 the legacy singular `command/` also works. No command is defined inline in
 `opencode.json` — an inline `commands.<name>.template` shadows nothing but
-drifts from `commands/<name>.md` (see DECISIONS 2026-11-22).
+drifts from `commands/<name>.md` (see DECISIONS 2026-11-22). A command is
+the **argument layer plus a pointer**: it resolves `$ARGUMENTS` and names the
+skill, and restates no rule of the skill it dispatches — the restatement is
+what drifted (`/issue` carried the pre-#176 reviewer-session sentence for
+eleven days; see DECISIONS 2026-12-30, #182).
 
 ## Scripts
 
@@ -92,9 +96,9 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `tests/test_searxng_search.py` | `searxng-search.sh` behavior: chain tiers (`brave`/`google`/free), the `< 3` token gate + merge/dedupe, explicit-engine/category bypass, preserved params, instance chain, first-responsive-instance reuse |
 | `tests/test_opencode_searxng.py` | MCP protocol (`initialize`/`tools/list`) and hermetic `tools/call` integration in a temp skill layout |
 | `tests/test_skill_links.py` | Every `](./…)` link in a `skills/*/SKILL.md` resolves to an existing sibling file |
-| `tests/test_commands.py` | Command layer guard: every `commands/*.md` has frontmatter `description` + non-empty body, and no checked-in `opencode.json` defines inline `commands.<name>.template` (drift source of #138) |
+| `tests/test_commands.py` | Command layer guard: every `commands/*.md` has frontmatter `description` + non-empty body, and no checked-in `opencode.json` defines inline `commands.<name>.template` (drift source of #138); `commands/issue.md` pins its argument contract (a number or a description, never "must be a single issue number") |
 | `tests/test_tmpdir_paths.py` | Guard: no `/tmp/opencode/` literal in `skills/**/*.md`, `docs/ai/PITFALLS.md` and `AGENTS.global.md`; non-empty file list |
-| `tests/test_issue_pipeline.py` | Issue pipeline guards: every `agents/*.md` pins `mode` and `model`, the reviewer is from another model family than the flash agents, the skill's model table matches the agent files; `pipeline-state.py` escalates at the fifth contested verdict, leaves a loop only on `approved`, refuses phase jumps without their precondition and rejects invalid verdicts without counting them; every state subcommand takes the explicit `--repo`/`--issue` selector with a single-file fallback, per-role `session --role R --id SES` records/replaces IDs, `archive` moves only a `closing` state into `issue-pipeline/archive/`; per-user temp directory (mode 700, fallback when the name belongs to another user); reviewer reading discipline and fresh plan review after the sieve (#176) |
+| `tests/test_issue_pipeline.py` | Issue pipeline guards: every `agents/*.md` pins `mode` and `model`, the reviewer is from another model family than the flash agents, the skill's model table matches the agent files; `pipeline-state.py` escalates at the fifth contested verdict, leaves a loop only on `approved`, refuses phase jumps without their precondition and rejects invalid verdicts without counting them; every state subcommand takes the explicit `--repo`/`--issue` selector with a single-file fallback, per-role `session --role R --id SES` records/replaces IDs, `archive` moves only a `closing` state into `issue-pipeline/archive/`; per-user temp directory (mode 700, fallback when the name belongs to another user); reviewer reading discipline and fresh plan review after the sieve (#176); the command leaves the sessions to the skill, and the three documented `STATE`/`TARGET` lines of `SKILL.md` run verbatim in bash against a fake `$HOME` (#182) |
 | `tests/test_issue_triage.py` | Daily triage guards: `agents/issue-labeler.md` is a flash subagent whose permission order keeps edit under `/tmp/opencode-*/**`, denies destructive `gh` commands after `gh *` allow, blocks non-PATCH `gh api`, allows git only read/sync (no `git *`, no push/commit) and allows exactly `issue-planner`/`issue-reviewer`; `skills/issue-triage/SKILL.md` pins both labels, the marker comment, the milestone-free/label-free selection, the dirty-clone baseline skip (`Klon schmutzig — übersprungen`, return path exempt), `MAX_NEW_ISSUES_PER_RUN = 5`, foreign-author/epic rules, the plan-review loop, the owner-only return path with sieve + plan review, the end-of-run integrity check and the guard-first shell-action automation payload; `scripts/issue-triage-guard.sh` fetches and checks porcelain + rev-list strictly before the `opencode run` dispatch |
 
 ## Skills (`skills/`)
@@ -115,7 +119,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `knowledge-exam` | Generate German knowledge-check exams and solution files | `/knowledge-exam` |
 | `knowledge-persistence` | Persist session context into structured docs/ai/ knowledge files; **always ends with its own commit + push** of the knowledge files (issue-referenced; `svn ci` in SVN), never closes issues | `/knowledge-persist` or natural language triggers ("persist knowledge") |
 | `orchestration` | Scope-gated coordination for large work: decompose into sub-issues, delegate implementation to sub-agents, verify behind a hard test gate | Natural language ("large", multi-session work) |
-| `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment, supersession sweep over open tickets), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close — phase 5 also closes the user-approved superseded tickets with referencing comments. The loop cap of five rounds, the phase order, the explicit `--repo`/`--issue` state selector, the per-role `sessions` map and `archive` live in `scripts/pipeline-state.py`, not in the model's memory; session reuse limits (30 % / 15 % with round-boundary rotation guard; since #176 plan review always starts a fresh reviewer session, the Frage-Sieb session is not carried over) live in the skill and consult the read-only `sessions` MCP; the reviewer keeps its context small via reading discipline (targeted `rg`/`sed` excerpts, capped outputs, bundled shell checks) and delta-only follow-up briefs | `/issue <N>` or natural language ("issue pipeline") |
+| `issue-pipeline` | One GitHub issue end to end: flash planner (interactive planning, plan as issue comment, supersession sweep over open tickets), independent reviewer loop on the plan, flash worker, reviewer loop on the code, close — phase 5 also closes the user-approved superseded tickets with referencing comments. The loop cap of five rounds, the phase order, the explicit `--repo`/`--issue` state selector, the per-role `sessions` map and `archive` live in `scripts/pipeline-state.py`, not in the model's memory; session reuse limits (30 % / 15 % with round-boundary rotation guard; since #176 plan review always starts a fresh reviewer session, the Frage-Sieb session is not carried over) live in the skill and consult the read-only `sessions` MCP; the reviewer keeps its context small via reading discipline (targeted `rg`/`sed` excerpts, capped outputs, bundled shell checks) and delta-only follow-up briefs | `/issue <N>`, `/issue <description>` (the command resolves the description to one open issue and asks when several match) or natural language ("issue pipeline", "run the pipeline for issue N") |
 | `issue-triage` | Daily, unattended triage run for a GitHub repo: reuses phase 1 (planner, Frage-Sieb, autonomous plan-review loop before `ready to ride on`), posts exactly one marker plan comment (`<!-- issue-triage-plan -->`) and sets `ready to ride on` or `open questions`; selection is milestone-free and label-free tickets only (the owner-comment return path is exempt), cap `MAX_NEW_ISSUES_PER_RUN = 5` oldest first, foreign-author and epic tickets always `open questions`, dirty-clone baseline skip, end-of-run integrity check of the target clone; never implements, commits or closes. Automation setup is host-local (not in Git), guard-first shell action | Daily OpenCode automation (04:00 Europe/Vienna) or natural language ("issue triage", "täglicher Triage-Lauf", "Issues labeln") |
 | `projectgrade` | Grade student project repositories holistically based on Git commits, GitHub Issues, Pull Requests, and further measurable contributions | Direct skill invocation |
 | `repograde` | Grade student repositories (full or date-filtered) in single-repo or bulk mode with plan presentation; writes outputs (incl. `noten.tsv`) into `<subject>-T/<kohorte>/<datum>_<slug>/` and commits that run folder there | Direct skill invocation |

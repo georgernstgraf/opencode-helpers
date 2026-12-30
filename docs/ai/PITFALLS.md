@@ -3,7 +3,7 @@ type: Pitfalls
 title: Pitfalls
 description: Things that do not work, subtle bugs and non-obvious constraints.
 tags: [helpers, pitfalls]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-18T07:17:05Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
 status: stable
 ---
 # Pitfalls
@@ -266,3 +266,29 @@ Do not "fix" the tests for this; export the identity variables for the run.
 Fund aus #155/#158 (fremde State-Files blockierten `comment`/`enter`/`show`);
 in #158 behoben (`--repo/--issue`-Selektor an allen State-Subkommandos,
 `archive`-Subkommando) — Details im Archiv: [HISTORY.md](HISTORY.md).
+
+## Commands und dokumentierte Shell-Snippets (2026-12-30, #182)
+
+- **Ein `~` in einer doppelgequoteten Zuweisung bleibt literal.**
+  `STATE="python3 ~/.config/…/pipeline-state.py …"` expandiert die Tilde
+  nicht (Tilde-Expansion gibt es nur außerhalb von Anführungszeichen, also
+  `STATE=~/…` oder `"$HOME/…"`); bei `$STATE` ist es zu spät, Python sucht
+  den Pfad relativ zum Arbeitsverzeichnis und bricht ab mit
+  `can't open file '<cwd>/~/.config/…': [Errno 2] No such file or directory`
+  (Exit 2). Dokumentierte Snippets deshalb mit `$HOME` schreiben. Guard:
+  `PipelineStateTest.test_documented_snippet_runs_verbatim` führt die drei
+  STATE/TARGET-Zeilen aus `skills/issue-pipeline/SKILL.md` wörtlich in bash
+  gegen ein Fake-`$HOME` aus.
+- **Ein Guard, der eine Datei pinnt, fängt die Kopie in einer anderen nicht.**
+  #163 (`1b00136`, 2026-12-14) schrieb die Reviewer-Session-Regel in
+  `commands/issue.md` hinein; #176 (`2c69c82`, 2026-12-19) änderte die Regel
+  und zog Skill, Reviewer-Agent und Tests nach — nicht den Command.
+  `test_plan_review_starts_fresh_after_the_sieve` las nur den Skill-Text,
+  der Command stand elf Tage veraltet. Deshalb: ein Command ist
+  Argument-Schicht plus Zeiger und wiederholt keine Regel des Skills
+  (DECISIONS 2026-11-22 #138 und 2026-12-30 #182); wer eine Regel trotzdem
+  an zweiter Stelle führt, braucht einen Guard, der **beide** Stellen liest.
+  Guards: `IssueCommandTest.test_argument_is_a_number_or_a_description`
+  (`tests/test_commands.py`) und
+  `ReviewerHygieneTest.test_command_leaves_the_sessions_to_the_skill`
+  (`tests/test_issue_pipeline.py`).

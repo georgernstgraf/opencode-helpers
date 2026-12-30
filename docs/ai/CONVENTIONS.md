@@ -3,7 +3,7 @@ type: Conventions
 title: Conventions
 description: Coding patterns, naming rules and style agreements.
 tags: [helpers, conventions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-22T14:47:35Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
 status: stable
 ---
 # Conventions
@@ -72,6 +72,7 @@ Follow these without question. Do not deviate unless explicitly told.
 ## Single Source of Truth
 
 - Shared facts have exactly one home; every other document references it by name instead of restating it.
+- Commands: a `commands/<name>.md` file is the **argument layer plus a pointer** — it resolves `$ARGUMENTS` and names the skill; it restates no rule of the skill it dispatches (sessions, rounds, briefs). The restatement is what drifted: `/issue` carried the pre-#176 reviewer-session split for eleven days (#182). Guards: `tests/test_commands.py` (`IssueCommandTest`) and `ReviewerHygieneTest.test_command_leaves_the_sessions_to_the_skill`.
 - Grading: the German/UTF-8 output rule, the address-style class table, email/database rules, and the missing-email protocol live only in `grading-shared`. Per-question point totals live only in `knowledge-exam`.
 - Search: the parameter schema lives in the `deepseek-search` skill's tool table; do not add a second table for the same schema. Search skills are split by role: `deepseek-search` is the advertised entry point (provider chain), `searxng` is the hidden backend manual (engine chain, instance contract).
 - Skill reference material (examples, format templates, domain detail) lives in sibling files linked by a relative link (`./X.md`); every such link must resolve. Guard: `tests/test_skill_links.py`.

@@ -1,6 +1,7 @@
 # Persistence Log
 
 ## 2026-12-30
+* **Update**: #182 `/issue` per Nummer oder Beschreibung, Command ohne Skill-Regel, `$HOME` im STATE-Snippet (`be6b77a`): 1 Eintrag in [DECISIONS.md](DECISIONS.md); neuer Abschnitt mit 2 Fallstricken (`~` in gequoteter Zuweisung; Restatement-Drift bei einem Guard, der nur eine Datei pinnt) in [PITFALLS.md](PITFALLS.md); `/issue`-Zeile, `issue-pipeline`-Aufrufspalte, Command-Absatz und zwei Test-Zeilen in [ARCHITECTURE.md](ARCHITECTURE.md); 1 Bullet (Command = Argument-Schicht plus Zeiger) in [CONVENTIONS.md](CONVENTIONS.md); [STATE.md](STATE.md) auf **implemented, not closing**; neuer Task 16 (`init`-Hinweis, Trigger: keine laufende Pipeline auf dem Host) in [HANDOFF.md](HANDOFF.md). Verifikation: 280 Tests + `okf-check` grün.
 * **Update**: #181 Flotten-Config `fleet.jsonc` + Symlink-Cutover (`eeb8f08`): 1 Eintrag in [DECISIONS.md](DECISIONS.md); [STATE.md](STATE.md) auf **rollout done, dell/swift open**; HANDOFF-Task 1 (dell) um `link.sh` ergänzt, Swift-Task neu; Cutover live auf elite/think/claw/gregor/kik verifiziert.
 
 ## 2026-12-29
