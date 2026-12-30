@@ -26,7 +26,7 @@ symlink. Verify with `opencode mcp list` — expect `deepseek connected` and
 ## What fleet.jsonc carries
 
 - `model: opencode-go/deepseek-v4.1-flash`, `plan`/`build` agents on
-  `deepseek/deepseek-flash` (think's deliberate policy, promoted to fleet
+  `deepseek/deepseek-flash#high` (think's deliberate policy, promoted to fleet
   default, #181)
 - `permissions` allow-all
 - `update: disable` — no in-TUI upgrades on service hosts (session-scope

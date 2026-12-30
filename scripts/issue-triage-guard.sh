@@ -10,7 +10,7 @@
 # issue-labeler agent on a clean clone.
 #
 # Environment overrides: TRUNK (default: main), TRIAGE_AGENT
-# (default: issue-labeler), TRIAGE_MODEL (default: deepseek/deepseek-flash).
+# (default: issue-labeler), TRIAGE_MODEL (default: deepseek/deepseek-flash#high).
 
 set -euo pipefail
 
@@ -21,7 +21,7 @@ export PATH="$HOME/.opencode/bin:$PATH"
 CLONE="${1:?usage: issue-triage-guard.sh <clone-dir>}"
 TRUNK="${TRUNK:-main}"
 AGENT="${TRIAGE_AGENT:-issue-labeler}"
-MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash}"
+MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash#high}"
 
 cd "$CLONE"
 git fetch --quiet origin

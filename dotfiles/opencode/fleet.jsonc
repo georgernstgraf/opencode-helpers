@@ -10,10 +10,10 @@
   "default_agent": "plan",
   "agents": {
     "plan": {
-      "model": "deepseek/deepseek-flash"
+      "model": "deepseek/deepseek-flash#high"
     },
     "build": {
-      "model": "deepseek/deepseek-flash"
+      "model": "deepseek/deepseek-flash#high"
     }
   },
   "permissions": [

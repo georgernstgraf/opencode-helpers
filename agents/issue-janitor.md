@@ -1,7 +1,7 @@
 ---
 description: Weekly issue housekeeping for georgernstgraf/polished-recognition — closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else.
 mode: subagent
-model: deepseek/deepseek-flash
+model: deepseek/deepseek-flash#high
 permissions:
   - action: edit
     resource: "*"

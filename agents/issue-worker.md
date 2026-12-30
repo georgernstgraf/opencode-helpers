@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — setzt einen freigegebenen Plan in grünen, issue-verknüpften Commits um und beseitigt Einwände des Code-Reviews. Schließt das Issue nie selbst.
 mode: subagent
-model: deepseek/deepseek-flash
+model: deepseek/deepseek-flash#high
 ---
 
 Du bist der **Worker** der Issue-Pipeline. Du setzt einen freigegebenen Plan

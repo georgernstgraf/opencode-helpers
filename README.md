@@ -78,11 +78,11 @@ Definition ist eine flache `agents/<name>.md` (Dateiname = Agent-Name).
 
 | Agent | Beschreibung | Modell |
 |-------|-------------|--------|
-| `issue-janitor` | Wöchentlicher Issue-Hausmeister für `georgernstgraf/polished-recognition`: schließt owner-verdict- und reporter-verdict-Issues, die 30 Tage ohne Beschwerde stale sind, und tut sonst gar nichts. Außerhalb seines eigenen Gedächtnisses ist er read-only. | `deepseek/deepseek-flash` |
-| `issue-labeler` | Täglicher Issue-Triage-Lauf für ein GitHub-Repo: triagiert nur Meilenstein-freie, label-freie Tickets (Skip bei schmutzigem Klon), führt Phase 1 der Issue-Pipeline (Planer, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels `ready to ride on` oder `open questions`. Implementiert nicht, committet nicht, schließt nie. | `deepseek/deepseek-flash` |
-| `issue-planner` | Issue-Pipeline Phase 1–2: liest Onboarding, Issue und Code und schreibt einen umsetzbaren Plan mit Checkliste, offenen Fragen und Abschlussbedingung. Schreibt nur die Plan-Datei, nie das Repository. | `deepseek/deepseek-flash` |
-| `issue-reviewer` | Issue-Pipeline Phase 2 und 4: unabhängiger Plan- und Code-Review sowie Frage-Sieb mit festem JSON-Verdikt. Prüft jede Aussage selbst am Repository; nur belegte, wesentliche Mängel sind `blocking`; arbeitet read-only. | `zai-coding-plan/glm-5.4` |
-| `issue-worker` | Issue-Pipeline Phase 3–4: setzt einen freigegebenen Plan in grünen, issue-verknüpften Commits um und beseitigt Einwände des Code-Reviews. Schließt das Issue nie selbst. | `deepseek/deepseek-flash` |
+| `issue-janitor` | Wöchentlicher Issue-Hausmeister für `georgernstgraf/polished-recognition`: schließt owner-verdict- und reporter-verdict-Issues, die 30 Tage ohne Beschwerde stale sind, und tut sonst gar nichts. Außerhalb seines eigenen Gedächtnisses ist er read-only. | `deepseek/deepseek-flash#high` |
+| `issue-labeler` | Täglicher Issue-Triage-Lauf für ein GitHub-Repo: triagiert nur Meilenstein-freie, label-freie Tickets (Skip bei schmutzigem Klon), führt Phase 1 der Issue-Pipeline (Planer, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels `ready to ride on` oder `open questions`. Implementiert nicht, committet nicht, schließt nie. | `deepseek/deepseek-flash#high` |
+| `issue-planner` | Issue-Pipeline Phase 1–2: liest Onboarding, Issue und Code und schreibt einen umsetzbaren Plan mit Checkliste, offenen Fragen und Abschlussbedingung. Schreibt nur die Plan-Datei, nie das Repository. | `deepseek/deepseek-flash#high` |
+| `issue-reviewer` | Issue-Pipeline Phase 2 und 4: unabhängiger Plan- und Code-Review sowie Frage-Sieb mit festem JSON-Verdikt. Prüft jede Aussage selbst am Repository; nur belegte, wesentliche Mängel sind `blocking`; arbeitet read-only. | `zai-coding-plan/glm-5.4#high` |
+| `issue-worker` | Issue-Pipeline Phase 3–4: setzt einen freigegebenen Plan in grünen, issue-verknüpften Commits um und beseitigt Einwände des Code-Reviews. Schließt das Issue nie selbst. | `deepseek/deepseek-flash#high` |
 | `lehrplan-annotator` | Autorenschaft der Erläuterungs-Ebene (KM-Überblicke, Lernziel-/Lehrstoff-Erläuterungen als Blockquote-Annotationen) für österreichische HTL-Lehrplan-Extrakte nach den Qualitätskriterien des `lehrplan`-Skills. Der wörtliche Gesetzestext bleibt unangetastet. | `cortecs/glm-5.3#high` |
 
 ### Kommandos
@@ -344,11 +344,11 @@ is a flat `agents/<name>.md` file (filename = agent name).
 
 | Agent | Description | Model |
 |-------|-------------|-------|
-| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else. It is read-only outside its own memory. | `deepseek/deepseek-flash` |
-| `issue-labeler` | Daily issue triage run for a GitHub repo: triages only milestone-free, label-free tickets (skips on a dirty clone), runs phase 1 of the issue pipeline (planner, question sieve, optional plan review) and assigns the `ready to ride on` or `open questions` label. It never implements, commits or closes. | `deepseek/deepseek-flash` |
-| `issue-planner` | Issue pipeline, phases 1–2: reads the onboarding files, the issue and the code and writes an actionable plan with a checklist, open questions and a closing condition. It writes only the plan file, never the repository. | `deepseek/deepseek-flash` |
-| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review plus the question sieve, with a fixed JSON verdict. It checks every claim itself at the repository; only evidenced, essential findings are `blocking`; it works read-only. | `zai-coding-plan/glm-5.4` |
-| `issue-worker` | Issue pipeline, phases 3–4: implements an approved plan in green, issue-linked commits and resolves code-review objections. It never closes the issue itself. | `deepseek/deepseek-flash` |
+| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else. It is read-only outside its own memory. | `deepseek/deepseek-flash#high` |
+| `issue-labeler` | Daily issue triage run for a GitHub repo: triages only milestone-free, label-free tickets (skips on a dirty clone), runs phase 1 of the issue pipeline (planner, question sieve, optional plan review) and assigns the `ready to ride on` or `open questions` label. It never implements, commits or closes. | `deepseek/deepseek-flash#high` |
+| `issue-planner` | Issue pipeline, phases 1–2: reads the onboarding files, the issue and the code and writes an actionable plan with a checklist, open questions and a closing condition. It writes only the plan file, never the repository. | `deepseek/deepseek-flash#high` |
+| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review plus the question sieve, with a fixed JSON verdict. It checks every claim itself at the repository; only evidenced, essential findings are `blocking`; it works read-only. | `zai-coding-plan/glm-5.4#high` |
+| `issue-worker` | Issue pipeline, phases 3–4: implements an approved plan in green, issue-linked commits and resolves code-review objections. It never closes the issue itself. | `deepseek/deepseek-flash#high` |
 | `lehrplan-annotator` | Authors the Erläuterungs-Ebene (KM overviews, learning-objective and curriculum-text explanations as blockquote annotations) for Austrian HTL curriculum extracts per the `lehrplan` skill's quality criteria. The verbatim legal text stays untouched. | `cortecs/glm-5.3#high` |
 
 ### Commands

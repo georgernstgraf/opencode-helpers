@@ -1,7 +1,7 @@
 ---
 description: Issue-Pipeline — liest Onboarding, Issue und Code und schreibt einen umsetzbaren Plan mit Checkliste, offenen Fragen und Abschlussbedingung. Schreibt nur die Plan-Datei, nie das Repository.
 mode: subagent
-model: deepseek/deepseek-flash
+model: deepseek/deepseek-flash#high
 permissions:
   - action: edit
     resource: "*"

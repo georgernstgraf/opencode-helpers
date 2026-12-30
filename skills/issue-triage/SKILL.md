@@ -399,7 +399,7 @@ Trunk-Branch (Default `main`), `TRIAGE_AGENT`/`TRIAGE_MODEL` die Pins.
 Clean-Pfad des Skripts:
 
 ```bash
-opencode run --agent issue-labeler --model deepseek/deepseek-flash \
+opencode run --agent issue-labeler --model deepseek/deepseek-flash#high \
   --archived --title "<R> — daily issue triage" \
   "Daily issue triage for <R>. Load the issue-triage skill and follow it for repo <R> (local clone: this directory). Report results in one short paragraph."
 ```
@@ -426,7 +426,7 @@ opencode api post /api/experimental/automation --data '{
 ```
 
 - `cron: "0 4 * * *"`, `tz: "Europe/Vienna"` (täglich 04:00). Der
-  Modell-Pin liegt im Skript (`--model deepseek/deepseek-flash`, Regel
+  Modell-Pin liegt im Skript (`--model deepseek/deepseek-flash#high`, Regel
   „Headless Agent Jobs" in `AGENTS.global.md`).
 - **Eltern-Session nötig**: die Runtime verlangt auch für Shell-Aktionen
   eine `sessionID` („A shell action needs a session" — im OpenAPI-Schema

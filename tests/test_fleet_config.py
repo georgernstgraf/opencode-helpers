@@ -110,7 +110,7 @@ class FleetConfigTest(unittest.TestCase):
     def test_fleet_model_policy(self):
         self.assertEqual(self.config["model"], "opencode-go/deepseek-v4.1-flash")
         for agent in ("plan", "build"):
-            self.assertEqual(self.config["agents"][agent]["model"], "deepseek/deepseek-flash")
+            self.assertEqual(self.config["agents"][agent]["model"], "deepseek/deepseek-flash#high")
 
     def test_update_disabled_and_permissions_allow_all(self):
         self.assertEqual(self.config["update"], "disable")

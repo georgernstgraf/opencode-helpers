@@ -119,7 +119,7 @@ class AgentPinTest(unittest.TestCase):
         for name in (PLANNER, WORKER):
             head = frontmatter((AGENTS / (name + ".md")).read_text(encoding="utf-8"))
             self.assertEqual(field(head, "model"),
-                             "deepseek/deepseek-flash", name)
+                             "deepseek/deepseek-flash#high", name)
 
 
 class ReviewerHygieneTest(unittest.TestCase):

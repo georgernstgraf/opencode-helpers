@@ -109,7 +109,7 @@ class AgentLabelerTest(unittest.TestCase):
     def test_agent_is_a_pinned_subagent(self):
         self.assertTrue(AGENT.is_file())
         self.assertEqual(field(self.head, "mode"), "subagent")
-        self.assertEqual(field(self.head, "model"), "deepseek/deepseek-flash")
+        self.assertEqual(field(self.head, "model"), "deepseek/deepseek-flash#high")
         self.assertTrue(field(self.head, "description"))
 
     def test_edit_is_limited_to_the_per_user_triage_directory(self):
@@ -382,7 +382,7 @@ class SkillTriageTest(unittest.TestCase):
             '"type": "shell"',
             '"sessionID": "ses_..."',
             "A shell action needs a session",
-            "--model deepseek/deepseek-flash",
+            "--model deepseek/deepseek-flash#high",
             "--agent issue-labeler",
             "scripts/issue-triage-guard.sh",
             '"type": "cron"',
@@ -417,7 +417,7 @@ class SkillTriageTest(unittest.TestCase):
         self.assertLess(marks["revlist"], marks["dispatch"])
         self.assertLess(guard.find("exit 0"), marks["dispatch"])
         self.assertIn("--model \"$MODEL\"", guard)
-        self.assertIn('MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash}"', guard)
+        self.assertIn('MODEL="${TRIAGE_MODEL:-deepseek/deepseek-flash#high}"', guard)
         self.assertIn('export PATH="$HOME/.opencode/bin:$PATH"', guard)
         self.assertLess(guard.find('export PATH="$HOME/.opencode/bin:$PATH"'), marks["fetch"])
         self.assertIn("set -euo pipefail", guard)

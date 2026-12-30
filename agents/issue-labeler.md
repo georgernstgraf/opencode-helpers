@@ -1,7 +1,7 @@
 ---
 description: Täglicher Issue-Triage-Lauf für ein GitHub-Repo — triagiert nur Meilenstein-freie, label-freie Tickets (Skip bei schmutzigem Klon), führt Phase 1 der Issue-Pipeline (Plan, Frage-Sieb, ggf. Plan-Review) aus und vergibt die Labels "ready to ride on" oder "open questions"; implementiert und schließt nie.
 mode: subagent
-model: deepseek/deepseek-flash
+model: deepseek/deepseek-flash#high
 permissions:
   - action: edit
     resource: "*"

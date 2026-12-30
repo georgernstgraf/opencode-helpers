@@ -28,11 +28,11 @@ persisted to a structured set of knowledge files in `docs/ai/`.
 | Agent | Purpose | Model |
 |-------|---------|-------|
 | `lehrplan-annotator` | Authors the Erläuterungs-Ebene (KM-Überblicke, Lernziel- und Lehrstoff-Erläuterungen as blockquote annotations) for HTL curriculum extracts per the `lehrplan` skill's quality criteria; law text stays untouched | `cortecs/glm-5.3#high` (non-flash — explanation authoring needs the strongest language model) |
-| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else; read-only outside its own memory | `deepseek/deepseek-flash` |
-| `issue-labeler` | Daily issue triage run for a GitHub repo: triages only milestone-free, label-free tickets (claimed tickets stay untouched), runs phase 1 of the issue pipeline (planner, question sieve, optional plan review before `ready to ride on`), posts the marker plan comment and sets exactly one label (`ready to ride on` or `open questions`); skips on a dirty clone; never implements, commits or closes | `deepseek/deepseek-flash` |
-| `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `deepseek/deepseek-flash` |
-| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `zai-coding-plan/glm-5.4` (another model family than the flash agents) |
-| `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `deepseek/deepseek-flash` |
+| `issue-janitor` | Weekly issue housekeeping for `georgernstgraf/polished-recognition`: closes owner-verdict and reporter-verdict issues that are stale for 30 days without a complaint, and does nothing else; read-only outside its own memory | `deepseek/deepseek-flash#high` |
+| `issue-labeler` | Daily issue triage run for a GitHub repo: triages only milestone-free, label-free tickets (claimed tickets stay untouched), runs phase 1 of the issue pipeline (planner, question sieve, optional plan review before `ready to ride on`), posts the marker plan comment and sets exactly one label (`ready to ride on` or `open questions`); skips on a dirty clone; never implements, commits or closes | `deepseek/deepseek-flash#high` |
+| `issue-planner` | Issue pipeline, phase 1–2: reads the onboarding files, the issue and the code; writes the plan file (checklist, batched questions, closing condition) and revises it on reviewer objections; read-only outside the plan file | `deepseek/deepseek-flash#high` |
+| `issue-reviewer` | Issue pipeline, phases 2 and 4: independent plan and code review in a fixed JSON verdict; only evidenced, essential findings are `blocking`; read-only | `zai-coding-plan/glm-5.4#high` (another model family than the flash agents) |
+| `issue-worker` | Issue pipeline, phases 3–4: implements the approved plan in green, issue-linked commits and fixes code-review objections; never closes the issue | `deepseek/deepseek-flash#high` |
 
 ## Commands (`commands/`)
 
@@ -60,7 +60,7 @@ eleven days; see DECISIONS 2026-12-30, #182).
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/issue-triage-guard.sh` | Precondition guard for the daily issue triage: fetches the clone, skips the run with `Klon schmutzig — übersprungen` when porcelain or unpushed commits are non-empty — no agent session started — and dispatches `opencode run --agent issue-labeler --model deepseek/deepseek-flash` on a clean clone (`TRUNK`/`TRIAGE_AGENT`/`TRIAGE_MODEL` overridable) |
+| `scripts/issue-triage-guard.sh` | Precondition guard for the daily issue triage: fetches the clone, skips the run with `Klon schmutzig — übersprungen` when porcelain or unpushed commits are non-empty — no agent session started — and dispatches `opencode run --agent issue-labeler --model deepseek/deepseek-flash#high` on a clean clone (`TRUNK`/`TRIAGE_AGENT`/`TRIAGE_MODEL` overridable) |
 | `skills/deepseek-search/scripts/opencode-deepseek-search` | MCP server (Python 3, stdlib only) providing the `deepseek_search` tool: DeepSeek Search API primary, SearXNG chain as fallback; routes SearXNG-only parameters (category/engines/pageno/safesearch) straight to the fallback |
 | `skills/searxng/scripts/opencode-searxng` | MCP server (Python 3, stdlib only) providing the `searxng_search` tool with category/engine/time-range/safesearch filtering — still the tool on hosts that run SearXNG only (school) |
 | `skills/session-context/scripts/opencode-session-context` | Read-only MCP server (Python 3, stdlib only), registered as `sessions` (tools `status`/`list`/`find`): context fill (`tokens`/`limit`/`percent`/`headroom`), last-step and cumulative tokens/cost per OpenCode session via the local v2 API (`~/.local/state/opencode/service.json`); no thresholds or verdicts — the issue pipeline owns reuse policy |
@@ -206,7 +206,7 @@ weekly (`0 9 * * 1`, Europe/Vienna) for `polished-recognition` and
 triage entry is a **shell action** running `scripts/issue-triage-guard.sh`
 (#180): the guard checks the clone (fetch, porcelain, rev-list) and skips
 with no agent session on a dirty clone; on a clean clone it dispatches
-`opencode run --agent issue-labeler --model deepseek/deepseek-flash`.
+`opencode run --agent issue-labeler --model deepseek/deepseek-flash#high`.
 
 ## SearXNG Egress
 
