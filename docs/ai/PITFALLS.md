@@ -3,7 +3,7 @@ type: Pitfalls
 title: Pitfalls
 description: Things that do not work, subtle bugs and non-obvious constraints.
 tags: [helpers, pitfalls]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T21:59:39Z }
 status: stable
 ---
 # Pitfalls
@@ -307,3 +307,8 @@ in #158 behoben (`--repo/--issue`-Selektor an allen State-Subkommandos,
   `RESUME closing` weiterläuft). Beleg #182: der `init`-Hinweis wartete, bis
   der Lauf `polished-recognition#330` archiviert war (2026-12-30, 18:16 CET)
   und für `#361`/`#343` keine Session gefunden wurde; gelandet in `f7f041b`.
+
+## Issue-Status und Agenten-Erlaubnisse (2026-12-30, #184)
+
+- **Kein `*` im Pfad einer Ausführungs-Erlaubnis.** Die Erlaubnis `python3 */issue-status.py *` für den `issue-labeler` ließ jede Datei dieses Namens zu — auch eine, die der Agent selbst unter `/tmp/opencode-*/**` anlegen darf (Edit ist dort erlaubt); damit wären seine `gh issue close`-/`gh api`-Verbote umgangen. Auch eine Regel mit Wildcard *innerhalb* des Pfads (`python3 /home/*/.config/...`) hält nicht: `/home/georg/../../tmp/opencode-georg/...` matcht und löst ins beschreibbare Verzeichnis auf (am eigenen `last_effect`-Matcher belegt). Erlaubt sind nur Formen mit festem Pfad (`$HOME/.config/...`, `~/.config/...`); ein ausgeschriebener absoluter Pfad wird abgelehnt — gewollt, der Guard-Sync zieht nach. Guard: `tests/test_issue_triage.py::test_status_sync_is_anchored_to_the_real_script`.
+- **Ein Status namens `Done`, `Not planned` oder `Duplicate` schließt das Issue.** Darum schreibt `issue-status.py` sie nie; Schließen bleibt `gh issue close`, und GitHub setzt den Status selbst aus dem Schließgrund. Ein Reopen setzt den Status auf `Backlog` zurück. Der `sync` zieht nur vorwärts nach: ein Verdict-Ticket, das zurück in die Arbeit geht, muss erst das Verdict-Label verlieren, sonst zieht der nächste Sync es wieder auf `In review`.
