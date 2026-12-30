@@ -3,7 +3,7 @@ type: Conventions
 title: Conventions
 description: Coding patterns, naming rules and style agreements.
 tags: [helpers, conventions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:12:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T21:28:38Z }
 status: stable
 ---
 # Conventions
@@ -76,6 +76,7 @@ Follow these without question. Do not deviate unless explicitly told.
 - Grading: the German/UTF-8 output rule, the address-style class table, email/database rules, and the missing-email protocol live only in `grading-shared`. Per-question point totals live only in `knowledge-exam`.
 - Search: the parameter schema lives in the `deepseek-search` skill's tool table; do not add a second table for the same schema. Search skills are split by role: `deepseek-search` is the advertised entry point (provider chain), `searxng` is the hidden backend manual (engine chain, instance contract).
 - Skill reference material (examples, format templates, domain detail) lives in sibling files linked by a relative link (`./X.md`); every such link must resolve. Guard: `tests/test_skill_links.py`.
+- GitHub ticket status: the native issue status is a second axis next to the labels; the mapping and the one writer (`skills/issue-workflow/scripts/issue-status.py`) live only in `issue-workflow`, section "Ticket Status (second axis)". `issue-pipeline`, `issue-triage`, `orchestration` and the labeler point there instead of copying the table. Guard: `tests/test_issue_status.py` pins the mapping, the forward-only `sync` and the skill pointers.
 - Lernplattform pattern: the web presence of a teaching repo (lesson manifest `assets/lessons.js`, docs sidebars `assets/nav.js`, landing page `#lesson-index`, Pages deploy) and its rollout recipe live in the `lernplattform` skill. Reference implementation is GRG-PMM; `assets/nav.js` is taken over byte-identically from `(function () {` on, pattern changes start in GRG-PMM, and the skill holds no second copy of `nav.js` or CSS. `create-lesson` lists lessons in the repo's existing convention and does not migrate a repo without manifest.
 
 ## Search Strategy
