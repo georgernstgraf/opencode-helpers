@@ -1,0 +1,50 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Fleet-wide uniform opencode config (opencode-helpers#181).
+  // Every host symlinks ~/.config/opencode/opencode.jsonc -> this file
+  // (dotfiles/opencode/link.sh). No host differences, no secrets:
+  // credentials live in auth.json / deepseek.key / searxng.cred, referenced
+  // by path only. {env:HOME} keeps the paths correct for every fleet user
+  // (georg on most hosts, grafg on kik).
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "default_agent": "plan",
+  "agents": {
+    "plan": {
+      "model": "deepseek/deepseek-flash"
+    },
+    "build": {
+      "model": "deepseek/deepseek-flash"
+    }
+  },
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" }
+  ],
+  // No in-TUI upgrades on hosts managed by opencode.service: a client
+  // "upgrade" replaces the systemd-managed server with a session-scope
+  // orphan on version mismatch. Only upgrade path: systemctl --user restart
+  // opencode.service (ExecStartPre pins the version).
+  "update": "disable",
+  "mcp": {
+    "servers": {
+      "deepseek": {
+        "type": "local",
+        "command": [
+          "python3",
+          "{env:HOME}/repos/georgernstgraf/opencode-helpers/skills/deepseek-search/scripts/opencode-deepseek-search"
+        ],
+        "environment": {
+          "DEEPSEEK_SEARCH_API_KEY_FILE": "{env:HOME}/.config/opencode/deepseek.key",
+          "SEARXNG_PRIMARY": "https://searx.graf.priv.at",
+          "SEARXNG_PRIMARY_CRED_FILE": "{env:HOME}/.config/opencode/searxng.cred"
+        }
+      },
+      "sessions": {
+        "type": "local",
+        "command": [
+          "python3",
+          "{env:HOME}/repos/georgernstgraf/opencode-helpers/skills/session-context/scripts/opencode-session-context"
+        ]
+      }
+    }
+  }
+}
