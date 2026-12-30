@@ -166,7 +166,8 @@ Every state subcommand takes the explicit selector `$TARGET` — it makes
 parallel or foreign state files in the shared per-user temp directory
 harmless. Without a selector only a single existing state file is accepted.
 
-`init` prints `NEW planning` or `RESUME <phase>` — after a lost session, run
+`init` prints `NEW planning` (a fresh state file — the ticket may already carry
+a plan) or `RESUME <phase>` — after a lost session, run
 `/issue <N>` again and pick up at the printed phase. The plan comment on the
 issue is the canonical plan; the plan file is a working copy. A planning
 state whose `comment` is still `null` first checks for an issue-triage plan

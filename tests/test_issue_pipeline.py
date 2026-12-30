@@ -62,6 +62,7 @@ def family(model):
     return model.split("/", 1)[1].split("-", 1)[0]
 
 
+NEW_STATE = "NEW planning (no local state — check the ticket for a triage plan first)"
 APPROVED = {"verdict": "approved", "blocking": [], "non_blocking": []}
 OBJECTED = {
     "verdict": "objections",
@@ -263,7 +264,7 @@ class PipelineStateTest(unittest.TestCase):
         self.assertEqual(json.loads(self.state("show").stdout)["issue"], "7")
 
     def test_init_is_idempotent(self):
-        self.assertEqual(self.init().stdout.strip(), "NEW planning")
+        self.assertEqual(self.init().stdout.strip(), NEW_STATE)
         self.assertEqual(self.init().stdout.strip(), "RESUME planning")
 
     def test_loops_need_their_precondition(self):
@@ -352,9 +353,9 @@ class PipelineStateTest(unittest.TestCase):
 
     def test_second_state_file_is_harmless_with_an_explicit_selector(self):
         self.assertEqual(self.state("init", "--repo", "owner/repo", "--issue", "7")
-                         .stdout.strip(), "NEW planning")
+                         .stdout.strip(), NEW_STATE)
         self.assertEqual(self.state("init", "--repo", "other/repo", "--issue", "9")
-                         .stdout.strip(), "NEW planning")
+                         .stdout.strip(), NEW_STATE)
         result = self.state("show", "--repo", "owner/repo", "--issue", "7")
         self.assertEqual(result.returncode, 0)
         self.assertEqual(json.loads(result.stdout)["repo"], "owner/repo")
@@ -451,7 +452,7 @@ class PipelineStateTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("planning", result.stderr)
         result = self.state("init", "--repo", "owner/other", "--issue", "8")
-        self.assertEqual(result.stdout.strip(), "NEW planning")
+        self.assertEqual(result.stdout.strip(), NEW_STATE)
         bad = self.state("adopt", "--comment", "43", "--label", "closed",
                          "--repo", "owner/other", "--issue", "8")
         self.assertNotEqual(bad.returncode, 0)
@@ -532,7 +533,7 @@ class ArchiveTest(unittest.TestCase):
         self.closing()
         self.state("archive", "--repo", "owner/repo", "--issue", "7")
         result = self.state("init", "--repo", "owner/repo", "--issue", "7")
-        self.assertEqual(result.stdout.strip(), "NEW planning")
+        self.assertEqual(result.stdout.strip(), NEW_STATE)
 
     def test_state_enumeration_ignores_the_archive_folder(self):
         self.closing()

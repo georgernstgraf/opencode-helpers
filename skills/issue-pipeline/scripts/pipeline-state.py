@@ -13,7 +13,10 @@ parallel pipelines sharing the per-user temp directory; without the selector
 the single existing state file is used as a fallback:
 
   tmpdir                         print the per-user temp directory (created)
-  init   --repo O/R --issue N    create the state file (idempotent)
+  init   --repo O/R --issue N    create the state file (idempotent); a new state
+                                  starts in `planning` without looking at the
+                                  ticket — check it for a triage plan to adopt
+                                  (see `adopt`)
   show                           print the state as JSON
   comment --id ID                record the plan comment id
   adopt  --comment ID --label L  adopt an issue-triage plan comment in a fresh
@@ -150,7 +153,7 @@ def cmd_init(args):
         "triage": None,
     }
     store(args, state)
-    print("NEW planning")
+    print("NEW planning (no local state — check the ticket for a triage plan first)")
 
 
 def cmd_show(args):
