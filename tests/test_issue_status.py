@@ -8,8 +8,10 @@ network, no GitHub. Pinned here:
 2. `set` is an explicit transition (may go backwards), never writes closing
    names (`Done`, `Not planned`, `Duplicate`), `Draft` or unknown names, and
    reports an ignored write with exit 3.
-3. `sync` is forward only, repairs drift, skips foreign statuses, drops pull
-   requests, paginates 100 per page and continues after an ignored write.
+3. `sync` (repository-wide and single-issue `sync <N>`) is forward only,
+   repairs drift, skips foreign statuses, refuses closed issues, drops pull
+   requests, paginates 100 per page and continues after an ignored write;
+   non-object JSON responses exit 4 without a traceback.
 4. `show` prints the tab-separated line per issue with `*` markers.
 5. The skill texts of the second axis exist and point at the one writer.
 """
@@ -71,6 +73,10 @@ if argv[:1] == ["api"]:
         assert method == "PATCH", method
         number = int(endpoint.rsplit("/", 1)[1])
         wanted = next(a.split("=", 1)[1] for a in rest if a.startswith("status="))
+        raw_patch = os.environ.get("FAKE_GH_RAW_PATCH")
+        if raw_patch is not None:
+            print(raw_patch)
+            sys.exit(0)
         ignore = os.environ.get("FAKE_GH_IGNORE")
         ignored = ignore == "*" or ignore == str(number)
         issue = next(i for i in state["issues"] if i["number"] == number)
@@ -95,6 +101,10 @@ if argv[:1] == ["api"]:
         emit(entries[start:start + per_page])
         sys.exit(0)
     number = int(endpoint.rsplit("/", 1)[1])
+    raw_get = os.environ.get("FAKE_GH_RAW_GET")
+    if raw_get is not None:
+        print(raw_get)
+        sys.exit(0)
     for issue in state["issues"]:
         if issue["number"] == number:
             emit(issue)
@@ -141,6 +151,8 @@ class FakeGhCase(unittest.TestCase):
         self.env.pop("FAKE_GH_NO_REPO", None)
         self.env.pop("FAKE_GH_FAIL", None)
         self.env.pop("FAKE_GH_IGNORE", None)
+        self.env.pop("FAKE_GH_RAW_GET", None)
+        self.env.pop("FAKE_GH_RAW_PATCH", None)
         open(self.log_path, "w").close()
 
     def write_state(self, issues, repo="owner/repo"):
@@ -433,6 +445,92 @@ class SyncTest(FakeGhCase):
             "0 In progress, 0 Backlog), 0 unchanged, 0 skipped, 1 ignored",
         )
 
+    def test_single_issue_happy_path_exact_get_and_one_patch(self):
+        self.write_state([
+            issue(129, labels=["owner-verdict"]),
+            issue(130, labels=["open questions"]),
+        ])
+        result = self.run_script("sync", "129", "--repo", "owner/repo")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["api", "repos/owner/repo/issues/129"], self.calls())
+        self.assertEqual(
+            self.patch_calls(),
+            [["api", "--method", "PATCH", "repos/owner/repo/issues/129",
+              "-f", "status=In review"]],
+        )
+        self.assertIn("STATUS #129 none → In review", result.stdout)
+        self.assertEqual(
+            result.stdout.splitlines()[-1],
+            "SYNC owner/repo #129: 1 open, 1 set (1 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 0 unchanged, 0 skipped, 0 ignored",
+        )
+
+    def test_single_issue_unchanged_writes_nothing(self):
+        self.write_state([
+            issue(129, status="In review", labels=["owner-verdict"]),
+        ])
+        result = self.run_script("sync", "129", "--repo", "owner/repo")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.patch_calls(), [])
+        self.assertEqual(
+            result.stdout.strip(),
+            "SYNC owner/repo #129: 1 open, 0 set (0 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 1 unchanged, 0 skipped, 0 ignored",
+        )
+
+    def test_single_issue_foreign_status_skips(self):
+        self.write_state([
+            issue(129, status="Blocked", labels=["owner-verdict"]),
+        ])
+        result = self.run_script("sync", "129", "--repo", "owner/repo")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.patch_calls(), [])
+        self.assertIn(
+            "SKIP #129 (status Blocked is not managed here)", result.stdout
+        )
+        self.assertEqual(
+            result.stdout.splitlines()[-1],
+            "SYNC owner/repo #129: 1 open, 0 set (0 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 0 unchanged, 1 skipped, 0 ignored",
+        )
+
+    def test_single_issue_closed_exits_2_without_write(self):
+        self.write_state([issue(129, state="closed", status="Done")])
+        result = self.run_script("sync", "129", "--repo", "owner/repo")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("closed", result.stderr)
+        self.assertEqual(self.patch_calls(), [])
+
+    def test_single_issue_dry_run_writes_nothing(self):
+        self.write_state([issue(129, labels=["owner-verdict"])])
+        result = self.run_script("sync", "129", "--dry-run", "--repo", "owner/repo")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.patch_calls(), [])
+        self.assertIn("WOULD SET #129 none → In review", result.stdout)
+        self.assertEqual(
+            result.stdout.splitlines()[-1],
+            "SYNC owner/repo #129: 1 open, 1 would set (1 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 0 unchanged, 0 skipped, 0 ignored",
+        )
+
+    def test_single_issue_ignored_write_exits_3(self):
+        self.write_state([issue(129, labels=["owner-verdict"])])
+        result = self.run_script(
+            "sync", "129", "--repo", "owner/repo",
+            env={"FAKE_GH_IGNORE": "129"},
+        )
+        self.assertEqual(result.returncode, 3)
+        self.assertIn(
+            "STATUS #129 IGNORED: wanted In review, is none "
+            "(no permission, or issue statuses unavailable in this repository)",
+            result.stdout,
+        )
+        self.assertEqual(
+            result.stdout.splitlines()[-1],
+            "SYNC owner/repo #129: 1 open, 0 set (0 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 0 unchanged, 0 skipped, 1 ignored",
+        )
+
     def test_no_repo_exits_2(self):
         self.write_state([])
         result = self.run_script("show", env={"FAKE_GH_NO_REPO": "1"})
@@ -468,6 +566,29 @@ class SyncTest(FakeGhCase):
             self.assertIn("gh api failed", result.stderr)
 
 
+class NonObjectResponseTest(FakeGhCase):
+    def test_non_object_get_and_patch_exit_4_without_traceback(self):
+        self.write_state([
+            issue(7, status="Backlog", labels=["owner-verdict"]),
+        ])
+        cases = (
+            (("set", "7", "In review", "--repo", "owner/repo"), "FAKE_GH_RAW_GET"),
+            (("sync", "7", "--repo", "owner/repo"), "FAKE_GH_RAW_GET"),
+            (("set", "7", "In review", "--repo", "owner/repo"), "FAKE_GH_RAW_PATCH"),
+            (("sync", "7", "--repo", "owner/repo"), "FAKE_GH_RAW_PATCH"),
+        )
+        for command, variable in cases:
+            for raw in ("null", "[]"):
+                with self.subTest(command=command, variable=variable, raw=raw):
+                    result = self.run_script(*command, env={variable: raw})
+                    self.assertEqual(result.returncode, 4)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(len(result.stderr.strip().splitlines()), 1)
+                    self.assertIn(
+                        "expected an issue object from gh api", result.stderr
+                    )
+
+
 class SkillTextPinsTest(unittest.TestCase):
     def test_issue_workflow_owns_the_status_section(self):
         text = WORKFLOW.read_text(encoding="utf-8")
@@ -483,7 +604,8 @@ class SkillTextPinsTest(unittest.TestCase):
             'STATUS="python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py"',
             "`In review`", "`In progress`", "`Todo`", "`Backlog`",
             "`owner-verdict`", "`reporter-verdict`", "`ready to ride on`",
-            "$STATUS set", "$STATUS sync", "$STATUS show",
+            "$STATUS set", "$STATUS sync [<N>] [--dry-run]",
+            "$STATUS show", "remove the verdict label first",
             "`gh issue close`",
         ):
             self.assertIn(needle, "\n".join(body), needle)
@@ -512,31 +634,45 @@ class SkillTextPinsTest(unittest.TestCase):
     def test_triage_skill_sets_the_status(self):
         text = TRIAGE.read_text(encoding="utf-8")
         self.assertIn(
-            "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py set <N> <Status> --repo <R>",
+            "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync <N> --repo <R>",
             text,
         )
         self.assertIn("Ticket Status", text)
         self.assertIn("issue-workflow", text)
-        self.assertIn("`Todo`", text)
-        self.assertIn("`Backlog`", text)
+        self.assertNotIn("issue-status.py set", text)
+        self.assertNotIn("⇒ `Todo`", text)
+        self.assertNotIn("⇒ `Backlog`", text)
         done = text[text.index("## Done when"):]
-        self.assertIn("Ticket-Status", done)
+        self.assertIn("issue-status.py sync <N>", done)
 
     def test_orchestration_constraint_names_the_status(self):
         text = ORCHESTRATION.read_text(encoding="utf-8")
         constraints = text[text.index("## Constraints"):]
-        self.assertIn("issue-status.py set", constraints)
+        self.assertIn(
+            'python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py set <N> "In progress" --repo <owner>/<repo>',
+            constraints,
+        )
         self.assertIn("`In progress`", constraints)
         self.assertIn("issue-workflow", constraints)
         self.assertIn("Ticket Status", constraints)
 
     def test_labeler_agent_and_agents_md_name_the_status(self):
         agent = LABELER.read_text(encoding="utf-8")
-        self.assertIn("issue-status.py set", agent)
+        self.assertIn(
+            "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync <N> --repo <R>",
+            agent,
+        )
         self.assertIn("Ticket Status", agent)
-        self.assertIn("`Todo`", agent)
-        self.assertIn("`Backlog`", agent)
-        self.assertIn('resource: "python3 */issue-status.py *"', agent)
+        self.assertNotIn("issue-status.py set", agent)
+        self.assertNotIn("`Todo`", agent)
+        self.assertNotIn("`Backlog`", agent)
+        for pattern in (
+            'resource: "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
+            'resource: "python3 ~/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
+            'resource: "python3 /home/*/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"',
+        ):
+            self.assertIn(pattern, agent)
+        self.assertNotIn('resource: "python3 */issue-status.py *"', agent)
         agents = AGENTS.read_text(encoding="utf-8")
         self.assertIn("issue-status.py sync", agents)
         self.assertIn("label axis", agents)

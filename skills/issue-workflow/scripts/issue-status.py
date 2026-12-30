@@ -21,12 +21,14 @@ Subcommands (one line per event on stdout; failures print one line to stderr):
                                          unknown names and closed issues;
                                          already set prints `STATUS #<N>
                                          already <status>`
-  sync [--repo O/R] [--dry-run]          catch-up, forward only: derive the
+  sync [<number>] [--repo O/R] [--dry-run]
+                                         catch-up, forward only: derive the
                                          status from the labels and write only
                                          when the current rank is lower; a
-                                         foreign status is skipped; `--dry-run`
-                                         prints `WOULD SET ...` and writes
-                                         nothing
+                                         foreign status is skipped; with
+                                         `<number>` only that issue (closed
+                                         issue exits 2); `--dry-run` prints
+                                         `WOULD SET ...` and writes nothing
 
 Mapping (precedence top-down):
   owner-verdict / reporter-verdict -> In review
@@ -167,11 +169,14 @@ def list_issues(repo, state):
 
 
 def get_issue(repo, number):
-    return gh_json("api", "repos/{}/issues/{}".format(repo, number))
+    issue = gh_json("api", "repos/{}/issues/{}".format(repo, number))
+    if not isinstance(issue, dict):
+        raise GhError("expected an issue object from gh api")
+    return issue
 
 
 def patch_status(repo, number, wanted):
-    return gh_json(
+    response = gh_json(
         "api",
         "--method",
         "PATCH",
@@ -179,6 +184,9 @@ def patch_status(repo, number, wanted):
         "-f",
         "status={}".format(wanted),
     )
+    if not isinstance(response, dict):
+        raise GhError("expected an issue object from gh api")
+    return response
 
 
 def cmd_show(args):
@@ -265,10 +273,27 @@ def cmd_set(args):
 
 def cmd_sync(args):
     repo = resolve_repo(args)
-    try:
-        issues = list_issues(repo, "open")
-    except GhError as error:
-        fail("gh api failed: {}".format(error), 4)
+    target = args.number
+    if target is not None:
+        if target < 1:
+            fail("invalid issue number {}".format(target), 2)
+        try:
+            issue = get_issue(repo, target)
+        except GhError as error:
+            fail("gh api failed on #{}: {}".format(target, error), 4)
+        if issue.get("state") == "closed":
+            fail(
+                "issue #{} is closed — reopen it first (`gh issue reopen`)".format(
+                    target
+                ),
+                2,
+            )
+        issues = [issue]
+    else:
+        try:
+            issues = list_issues(repo, "open")
+        except GhError as error:
+            fail("gh api failed: {}".format(error), 4)
     issues.sort(key=lambda issue: issue.get("number") or 0)
     counts = {name: 0 for name in OPEN_STATUSES}
     set_count = unchanged = skipped = ignored = 0
@@ -312,10 +337,15 @@ def cmd_sync(args):
         counts[derived] += 1
         set_count += 1
     verb = "would set" if args.dry_run else "set"
+    heading = (
+        "SYNC {} #{}:".format(repo, target)
+        if target is not None
+        else "SYNC {}:".format(repo)
+    )
     print(
-        "SYNC {}: {} open, {} {} ({} In review, {} Todo, {} In progress, {} Backlog), "
+        "{} {} open, {} {} ({} In review, {} Todo, {} In progress, {} Backlog), "
         "{} unchanged, {} skipped, {} ignored".format(
-            repo,
+            heading,
             len(issues),
             set_count,
             verb,
@@ -348,6 +378,7 @@ def main(argv=None):
     set_cmd.set_defaults(func=cmd_set)
 
     sync = sub.add_parser("sync")
+    sync.add_argument("number", type=int, nargs="?")
     sync.add_argument("--repo", metavar="OWNER/REPO")
     sync.add_argument("--dry-run", action="store_true")
     sync.set_defaults(func=cmd_sync)

@@ -121,7 +121,8 @@ a pointer. A small unit still fits in a single prompt
   requirement.
 - The parent issue gets the status `In progress` when the first implementation
   wave starts, and each sub-issue at the start of its wave
-  (`issue-status.py set`, rules in `issue-workflow` — "Ticket Status").
+  (`python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py set <N> "In progress" --repo <owner>/<repo>`,
+  rules in `issue-workflow` — "Ticket Status").
 - Never fabricate issue numbers.
 - Never create empty commits.
 - Escalate to the user when a blocker is fundamental (a design decision is

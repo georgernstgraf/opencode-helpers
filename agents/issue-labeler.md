@@ -37,7 +37,13 @@ permissions:
     resource: "gh api --method PATCH *"
     effect: allow
   - action: shell
-    resource: "python3 */issue-status.py *"
+    resource: "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"
+    effect: allow
+  - action: shell
+    resource: "python3 ~/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"
+    effect: allow
+  - action: shell
+    resource: "python3 /home/*/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync *"
     effect: allow
   - action: shell
     resource: "git status*"
@@ -119,9 +125,12 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
    `open questions` ist vom Filter ausgenommen (Regel 6). Älteste zuerst,
    höchstens `MAX_NEW_ISSUES_PER_RUN = 5`; offene PRs nur berichten.
    Labels: exakt `ready to ride on` / `open questions`, gequotet, erst
-   nach erfolgreichem Kommentar setzen. Danach den Ticket-Status mit
-   `issue-status.py set` setzen (`ready to ride on` ⇒ `Todo`, `open
-   questions` ⇒ `Backlog`; Regeln in `issue-workflow`, „Ticket Status“).
+   nach erfolgreichem Kommentar setzen. Danach den Ticket-Status nachziehen
+   mit
+   `python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync <N> --repo <R>`
+   — das Skript leitet den Status aus den Labels ab, die es zurückliest, und
+   schreibt nur vorwärts; Mapping und Regeln stehen in `issue-workflow`
+   („Ticket Status“).
 5. **Fremd-Autoren** (Autor != Repo-Owner) immer mit Owner-Frage „Anfrage
    von @<author> annehmen?" ⇒ `open questions`. Größenklasse `epic` ⇒
    `open questions`. `ready to ride on` nur nach Frage-Sieb **und** einem

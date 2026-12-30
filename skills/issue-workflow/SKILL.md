@@ -315,11 +315,14 @@ STATUS="python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-statu
   direction, may go backwards: work starts → `In progress`; the verdict label
   is set (`owner-verdict`/`reporter-verdict`) → `In review`; triage labels
   `ready to ride on` → `Todo`, `open questions` → `Backlog`; a verdict ticket
-  taken back into work → `In progress`.
-- **Catch-up** — `$STATUS sync [--dry-run]` derives the status from the labels
-  and only moves forward (never backwards): it repairs forgotten writes, the
-  reopen reset to `Backlog` and GitHub's own forward automations. The daily
-  triage guard runs it.
+  taken back into work → remove the verdict label first, then `In progress`
+  (with the label still on, the next `sync` moves the ticket forward to
+  `In review` again).
+- **Catch-up** — `$STATUS sync [<N>] [--dry-run]` derives the status from the
+  labels and only moves forward (never backwards): it repairs forgotten
+  writes, the reopen reset to `Backlog` and GitHub's own forward automations.
+  Without `<N>` it covers the whole repository; with `<N>` one issue right
+  after a label was set (the daily triage run uses the single-issue form).
 - **Never** write `Done`, `Not planned` or `Duplicate` from here — they close
   the issue; closing stays `gh issue close` (which sets the status itself).
 - `$STATUS show` lists current status, labels and derived status per issue,

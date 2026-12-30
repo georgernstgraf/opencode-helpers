@@ -5,9 +5,12 @@ Hermetic and host-independent: no network, no GitHub, no live instance. It pins:
 1. `agents/issue-labeler.md` exists as a flat subagent with the flash model pin.
 2. Permission order (OpenCode V2: the LAST matching rule wins): edit only under
    `/tmp/opencode-*/**`; shell only `gh *` with the destructive `gh` denies and
-   the `gh api` PATCH exception after it; git only for narrow read/sync patterns
-   (no `git *`, no push/commit); subagents allowed are exactly `issue-planner`
-   and `issue-reviewer` (never `issue-worker`).
+   the `gh api` PATCH exception after it; the status script is allowed only as
+   the anchored `sync` form under the real `issue-workflow` script path
+   (`$HOME`, `~`, `/home/*`; `set`, `show`, repository-wide `sync` and generic
+   `python3` stay denied); git only for narrow read/sync patterns (no `git *`,
+   no push/commit); subagents allowed are exactly `issue-planner` and
+   `issue-reviewer` (never `issue-worker`).
 3. `skills/issue-triage/SKILL.md` carries the binding rules: both labels, the
    marker comment, the milestone-free and label-free selection (claimed
    tickets — milestones/labels — are never triaged), `MAX_NEW_ISSUES_PER_RUN = 5`,
@@ -234,13 +237,30 @@ class AgentLabelerTest(unittest.TestCase):
         }
         self.assertEqual(allowed, {"issue-planner", "issue-reviewer"})
 
-    def test_status_script_is_allowed_but_generic_python_is_denied(self):
-        command = (
-            "python3 /home/georg/.config/opencode/skills/issue-workflow/scripts/"
-            "issue-status.py set 129 \"In review\" --repo owner/repo"
-        )
-        self.assertEqual(last_effect(self.rules, "shell", command), "allow")
-        self.assertEqual(last_effect(self.rules, "shell", "python3 -c 'print(1)'"), "deny")
+    def test_status_sync_is_anchored_to_the_real_script(self):
+        suffix = ".config/opencode/skills/issue-workflow/scripts/issue-status.py"
+        for home in ("$HOME", "~", "/home/georg"):
+            command = "python3 {}/{script} sync 1 --repo owner/repo".format(
+                home, script=suffix
+            )
+            self.assertEqual(last_effect(self.rules, "shell", command), "allow", command)
+        denied = [
+            "python3 /tmp/opencode-georg/issue-triage/issue-status.py sync 1",
+            "python3 /home/georg/issue-status.py sync 1",
+            "python3 -c 'print(1)'",
+            "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/"
+            "issue-status.py set 1 Done",
+            "python3 $HOME/.config/opencode/skills/issue-workflow/scripts/"
+            "issue-status.py show --repo owner/repo",
+        ]
+        for command in denied:
+            self.assertEqual(last_effect(self.rules, "shell", command), "deny", command)
+        allows = [
+            resource
+            for action, resource, effect in self.rules
+            if action == "shell" and effect == "allow"
+        ]
+        self.assertNotIn("python3 */issue-status.py *", allows)
 
     def test_agent_body_points_at_the_skill_and_limits(self):
         body = norm(self.text)
@@ -453,6 +473,7 @@ class SkillTriageTest(unittest.TestCase):
 
 FAKE_GUARD_GH = r'''#!/usr/bin/env python3
 import json
+import os
 import sys
 
 argv = sys.argv[1:]
@@ -460,6 +481,9 @@ if argv[:2] == ["repo", "view"]:
     print("owner/repo")
     sys.exit(0)
 if argv[:1] == ["api"]:
+    if os.environ.get("FAKE_GH_FAIL_API"):
+        print("fake gh failure: " + " ".join(argv), file=sys.stderr)
+        sys.exit(1)
     if "--method" in argv:
         wanted = next(a.split("=", 1)[1] for a in argv if a.startswith("status="))
         print(json.dumps({
@@ -502,13 +526,15 @@ class GuardExecutionTest(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(body)
             os.chmod(path, 0o755)
+        self.env = dict(os.environ)
+        self.env.pop("FAKE_GH_FAIL_API", None)
 
     def git(self, *args, cwd):
         subprocess.run(
             ["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
         )
 
-    def test_dirty_clone_syncs_status_and_never_dispatches(self):
+    def make_clone(self, dirty):
         work = os.path.join(self.base, "work")
         os.makedirs(work)
         self.git("init", "-q", cwd=work)
@@ -529,19 +555,28 @@ class GuardExecutionTest(unittest.TestCase):
             ["git", "clone", "-q", origin, clone],
             check=True, capture_output=True, text=True,
         )
-        with open(os.path.join(clone, "README.md"), "a", encoding="utf-8") as handle:
-            handle.write("dirty\n")
+        if dirty:
+            with open(os.path.join(clone, "README.md"), "a", encoding="utf-8") as handle:
+                handle.write("dirty\n")
+        return clone
+
+    def run_guard(self, clone, extra_env=None):
         link = os.path.join(self.base, "guard-link.sh")
-        os.symlink(GUARD, link)
+        if not os.path.lexists(link):
+            os.symlink(GUARD, link)
         env = dict(
-            os.environ,
-            PATH=self.bin + os.pathsep + os.environ.get("PATH", ""),
+            self.env,
+            PATH=self.bin + os.pathsep + self.env.get("PATH", ""),
             HOME=self.home,
             FAKE_OPENCODE_MARKER=self.marker,
+            **(extra_env or {}),
         )
-        result = subprocess.run(
+        return subprocess.run(
             [str(link), clone], capture_output=True, text=True, env=env,
         )
+
+    def test_dirty_clone_syncs_status_and_never_dispatches(self):
+        result = self.run_guard(self.make_clone(dirty=True))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
             "SYNC owner/repo: 1 open, 1 set (1 In review, 0 Todo, "
@@ -550,6 +585,30 @@ class GuardExecutionTest(unittest.TestCase):
         )
         self.assertIn("Klon schmutzig — übersprungen", result.stdout)
         self.assertFalse(os.path.exists(self.marker), "opencode was dispatched")
+
+    def test_failing_sync_on_a_dirty_clone_skips_and_continues(self):
+        result = self.run_guard(
+            self.make_clone(dirty=True), {"FAKE_GH_FAIL_API": "1"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "issue-status sync failed (exit 4) — triage continues",
+            result.stdout,
+        )
+        self.assertIn("Klon schmutzig — übersprungen", result.stdout)
+        self.assertFalse(os.path.exists(self.marker), "opencode was dispatched")
+
+    def test_failing_sync_on_a_clean_clone_still_dispatches(self):
+        result = self.run_guard(
+            self.make_clone(dirty=False), {"FAKE_GH_FAIL_API": "1"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "issue-status sync failed (exit 4) — triage continues",
+            result.stdout,
+        )
+        self.assertNotIn("Klon schmutzig — übersprungen", result.stdout)
+        self.assertTrue(os.path.exists(self.marker), "opencode was not dispatched")
 
 
 if __name__ == "__main__":

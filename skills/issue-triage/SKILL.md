@@ -289,16 +289,16 @@ gh issue edit <N> --repo <R> --add-label "<label>"
 Trägt das Issue bereits das andere der beiden Labels, im selben Aufruf
 `--remove-label "<anderes>"` ergänzen. Genau eines der beiden Labels am Ende.
 
-Danach die zweite Achse neben dem Label setzen — der GitHub-Ticket-Status; die
-Regeln stehen in `issue-workflow` („Ticket Status“):
+Danach die zweite Achse neben dem Label nachziehen — den GitHub-Ticket-Status;
+das Mapping Label → Status hat genau ein Zuhause (`issue-workflow`, „Ticket
+Status“). Der Befehl ist die Einzel-Issue-Form:
 
 ```bash
-python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py set <N> <Status> --repo <R>
+python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py sync <N> --repo <R>
 ```
 
-`ready to ride on` ⇒ `Todo`, `open questions` ⇒ `Backlog`. Der Befehl liest den
-gesetzten Status zurück und meldet `STATUS #<N> …` (oder `IGNORED`, wenn der
-Token nicht schreiben darf).
+Der Befehl liest den gesetzten Status zurück und meldet `STATUS #<N> …` (oder
+`IGNORED`, wenn der Token nicht schreiben darf).
 
 ### h) Supersession-Sweep
 
@@ -490,6 +490,6 @@ gebaut.
 - [ ] Kein Issue geschlossen/angelegt, kein Code/Commit/Push, kein
       `issue-worker`; Integritätszeilen des Ziel-Klons belegt.
 - [ ] Bericht geliefert; Fehler je Issue genannt, ohne den Lauf abzubrechen.
-- [ ] Je bearbeitetem Ticket den Ticket-Status gesetzt und zurückgelesen
-      (`ready to ride on` ⇒ `Todo`, `open questions` ⇒ `Backlog`; Regeln in
-      `issue-workflow`, „Ticket Status“).
+- [ ] Je bearbeitetem Ticket den Ticket-Status mit `issue-status.py sync <N>`
+      nachgezogen und zurückgelesen (Regeln in `issue-workflow`,
+      „Ticket Status“).
