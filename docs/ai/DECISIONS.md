@@ -3,7 +3,7 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T21:28:38Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-30T21:32:40Z }
 status: stable
 ---
 # Architectural Decisions
@@ -16,7 +16,7 @@ Each entry documents WHAT was decided and WHY.
 - **Reason**: Der Owner will den Lebenszyklus auf GitHub-Board und im `Active`-Filter sehen, ohne dass Labels und Status auseinanderlaufen. `gh` 2.46 hat kein `--status`, GraphQL bräuchte Status-IDs, also REST. GitHub ignoriert einen Write ohne Berechtigung oder ohne Issue-Statuses still — deshalb liest das Skript jeden Write zurück (Exit 3 bei `IGNORED`); ein Reopen setzt den Status auf `Backlog` zurück und GitHubs eigene Automationen bewegen nur vorwärts — deshalb ist `sync` Vorwärts-Catch-up und `set` der explizite, auch rückwärts erlaubte Übergang.
 - **Considered**: Status über Labels/Projects abbilden und gar nicht schreiben (verworfen — Owner will den nativen Status); `Done`/`Not planned`/`Duplicate` aus dem Skript zulassen (verworfen — diese Status schließen das Issue; Closing bleibt `gh issue close`, das den Status selbst setzt); `sync` auch rückwärts laufen lassen (verworfen — Rückwärts ist ein bewusster `set`-Schritt, ein Catch-up darf ihn nicht zurückdrehen); Status-Wahl je Repo konfigurierbar (verworfen — YAGNI, die sieben GitHub-Namen sind fest).
 - **Tradeoff**: Der Status ist eine zweite Quelle neben dem Label; die Drift repariert der tägliche Guard-Sync, aber nur vorwärts. Die Status-Namen stammen aus der Public Preview (live gemessen 2026-12-30) und können sich upstream ändern; fremde Namen werden dann statt zu raten übersprungen. `gh api … --jq .status` druckt bei fehlendem Status eine leere Zeile statt `null` — das Skript parst darum JSON statt `--jq`.
-- **Verification**: `python3 -m unittest discover -s tests` 307 Tests OK (neu: `tests/test_issue_status.py` mit 26 hermetischen Fällen gegen ein Fake-`gh` und `GuardExecutionTest` in `tests/test_issue_triage.py`); `bash -n scripts/issue-triage-guard.sh` still; live read-only auf `georgernstgraf/polished-recognition`: `show` 10 open / 5 would move, `sync --dry-run` 5× `WOULD SET` (#129 none → In review, #130 none → Backlog, #343/#345/#356 Backlog → In review), nichts geschrieben (#129-Status bleibt `null`); `okf-check --root docs/ai` Exit 0. Code-Commit `4667f24`.
+- **Verification**: `python3 -m unittest discover -s tests` 307 Tests OK (neu: `tests/test_issue_status.py` mit 24 hermetischen Fällen gegen ein Fake-`gh` und drei neue Fälle in `tests/test_issue_triage.py` (u. a. `GuardExecutionTest`)); `bash -n scripts/issue-triage-guard.sh` still; live read-only auf `georgernstgraf/polished-recognition`: `show` 10 open / 5 would move, `sync --dry-run` 5× `WOULD SET` (#129 none → In review, #130 none → Backlog, #343/#345/#356 Backlog → In review), nichts geschrieben (#129-Status bleibt `null`); `okf-check --root docs/ai` Exit 0. Code-Commit `4667f24`.
 - **Issue**: #184 (`4667f24`) — **implementiert**: der Orchestrator fährt den echten `sync` auf `polished-recognition` und schließt das Issue.
 
 ## 2026-12-30: GLM-/DeepSeek-Agenten explizit auf Reasoning-Effort `#high` gepinnt (#183)
