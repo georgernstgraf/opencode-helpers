@@ -1,5 +1,8 @@
 # Persistence Log
 
+## 2026-12-30
+* **Update**: #181 Flotten-Config `fleet.jsonc` + Symlink-Cutover (`eeb8f08`): 1 Eintrag in [DECISIONS.md](DECISIONS.md); [STATE.md](STATE.md) auf **rollout done, dell/swift open**; HANDOFF-Task 1 (dell) um `link.sh` ergänzt, Swift-Task neu; Cutover live auf elite/think/claw/gregor/kik verifiziert.
+
 ## 2026-12-29
 * **Update**: #180 Triage-Auswahl Meilenstein-frei/label-frei + Guard-Skip (`a6f56c6`, `64e2012`, `a3d308d`): 1 Eintrag in [DECISIONS.md](DECISIONS.md); Agenten-/Skill-/Test-/Script-/Automations-Zeilen und Automations-Abschnitt in [ARCHITECTURE.md](ARCHITECTURE.md) (im Code-Commit); [STATE.md](STATE.md) auf **closing**. Neu: Guard `scripts/issue-triage-guard.sh` (Baseline fetch/porcelain/rev-list vor dem Dispatch), Timer auf think umgestellt (neu `aut_2c393621a0011XGh4o8tVggYTq`, Shell-Aktion mit Eltern-Session `ses_d3c6cd484ffeYE9FT8e3M2rDYM`; alt `aut_2af0cb3b6001zgI7GK6SWR567j` gelöscht). Verifikation: 19 Triage-Tests + Gesamt-Suite 267 grün; Smoke-Run des neuen Eintrags endete korrekt „Nichts zu tun“ (neuer Filter greift, Rückweg geprüft).
 

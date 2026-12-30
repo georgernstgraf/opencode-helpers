@@ -8,14 +8,17 @@ status: stable
 ---
 Open tasks:
 
-1. [ ] #138 Nachlauf **dell** (einziger offener Host): Inline-Block
+1. [ ] #138+#181 Nachlauf **dell** (einziger offener Flotten-Host): Inline-Block
       `commands.tmpissue` steht noch in `dell:~/.config/opencode/opencode.json`
-      (dell war am 2026-11-22 nicht erreichbar). Auf dem Host: Repo
-      auf `38b89e7` ziehen, `~/.config/opencode/commands` →
-      `opencode-helpers/commands` prüfen, Block entfernen, dann
+      (dell war am 2026-11-22 und am 2026-12-30 nicht erreichbar). Auf dem Host:
+      Repo ziehen (aktuell ≥ `eeb8f08`), `~/.config/opencode/commands` →
+      `opencode-helpers/commands` prüfen, Block entfernen, **dann
+      `bash dotfiles/opencode/link.sh` (Fleet-Cutover, #181)**, dann
       `systemctl --user restart opencode.service` und
       `opencode api GET '/api/command?location[directory]=/home/georg'`
-      gegenprüfen (Flotten-Stand: think/claw/elite/gregor/kik verifiziert).
+      gegenprüfen (Flotten-Stand: think/claw/elite/gregor/kik verifiziert;
+      `opencode mcp list` → deepseek + sessions, zweiter Lauf wegen
+      Stale-Quirk).
 2. [ ] `~/AGENTS.md` (unversioniert) nennt nur die `skills`/`agents`-Symlinks;
       die `commands`-Kette (seit #138) dort nachziehen, falls die Datei weiter
       gepflegt wird.
@@ -91,7 +94,13 @@ Open tasks:
         entsprechend schärfen und eine Deny-Regel für Credential-Store-Reads
         in den Agenten prüfen (Shell-Reads sind derzeit nicht eingezäunt).
 
-Last updated: 2026-12-25.
+15. [ ] #181 Folge **swift** (Windows/NSSM, nur über VPN erreichbar):
+        prüfen, wo Opencode dort die Config liest ( `%USERPROFILE%\.config\opencode`
+        vs. AppData), Fleet-File dorthin symlinken/kopieren und
+        `opencode mcp list` gegenprüfen; solange läuft swift ohne
+        Fleet-Config weiter.
+
+Last updated: 2026-12-30.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 
