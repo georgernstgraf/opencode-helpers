@@ -119,6 +119,9 @@ a pointer. A small unit still fits in a single prompt
 - Sub-agent commits follow the `issue-workflow` proactive commit/push policy
   (issue-linked, green commits only) — delegation prompts must include this
   requirement.
+- The parent issue gets the status `In progress` when the first implementation
+  wave starts, and each sub-issue at the start of its wave
+  (`issue-status.py set`, rules in `issue-workflow` — "Ticket Status").
 - Never fabricate issue numbers.
 - Never create empty commits.
 - Escalate to the user when a blocker is fundamental (a design decision is

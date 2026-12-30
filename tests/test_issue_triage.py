@@ -17,11 +17,15 @@ Hermetic and host-independent: no network, no GitHub, no live instance. It pins:
    baseline skip, the end-of-run integrity check and the guard-first automation
    payload.
 4. `scripts/issue-triage-guard.sh` checks the clone (fetch, porcelain,
-   rev-list) BEFORE any agent dispatch and only then starts the agent run.
+   rev-list) BEFORE any agent dispatch, first syncs the ticket status
+   (`issue-status.py sync`, even on a dirty clone), and only then starts the
+   agent run.
 """
 
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -230,6 +234,14 @@ class AgentLabelerTest(unittest.TestCase):
         }
         self.assertEqual(allowed, {"issue-planner", "issue-reviewer"})
 
+    def test_status_script_is_allowed_but_generic_python_is_denied(self):
+        command = (
+            "python3 /home/georg/.config/opencode/skills/issue-workflow/scripts/"
+            "issue-status.py set 129 \"In review\" --repo owner/repo"
+        )
+        self.assertEqual(last_effect(self.rules, "shell", command), "allow")
+        self.assertEqual(last_effect(self.rules, "shell", "python3 -c 'print(1)'"), "deny")
+
     def test_agent_body_points_at_the_skill_and_limits(self):
         body = norm(self.text)
         self.assertIn("Lade den Skill `issue-triage` und folge ihm", body)
@@ -422,11 +434,122 @@ class SkillTriageTest(unittest.TestCase):
         self.assertLess(guard.find('export PATH="$HOME/.opencode/bin:$PATH"'), marks["fetch"])
         self.assertIn("set -euo pipefail", guard)
 
+    def test_guard_syncs_issue_status_before_clone_checks(self):
+        guard = GUARD.read_text(encoding="utf-8")
+        self.assertIn("issue-status.py", guard)
+        sync = guard.find("sync --repo")
+        self.assertGreaterEqual(sync, 0)
+        path_mark = guard.find('export PATH="$HOME/.opencode/bin:$PATH"')
+        self.assertLess(path_mark, sync)
+        self.assertLess(sync, guard.find("git fetch --quiet origin"))
+        self.assertIn("triage continues", guard)
+
     def test_skill_has_no_shared_tmp_opencode_literal(self):
         self.assertNotIn("/tmp/opencode/", self.text)
 
     def test_skill_does_not_use_relative_file_links(self):
         self.assertEqual(re.findall(r"\]\(\./[^)]+\)", self.text), [])
+
+
+FAKE_GUARD_GH = r'''#!/usr/bin/env python3
+import json
+import sys
+
+argv = sys.argv[1:]
+if argv[:2] == ["repo", "view"]:
+    print("owner/repo")
+    sys.exit(0)
+if argv[:1] == ["api"]:
+    if "--method" in argv:
+        wanted = next(a.split("=", 1)[1] for a in argv if a.startswith("status="))
+        print(json.dumps({
+            "number": 1, "state": "open",
+            "labels": [{"name": "owner-verdict"}],
+            "status": {"name": wanted, "category": "started", "id": 1},
+        }))
+    else:
+        print(json.dumps([{
+            "number": 1, "state": "open",
+            "labels": [{"name": "owner-verdict"}],
+            "status": None,
+        }]))
+    sys.exit(0)
+print("unexpected gh call: " + " ".join(argv), file=sys.stderr)
+sys.exit(1)
+'''
+
+FAKE_OPENCODE = r'''#!/usr/bin/env bash
+touch "$FAKE_OPENCODE_MARKER"
+'''
+
+
+class GuardExecutionTest(unittest.TestCase):
+    """A dirty clone still syncs the ticket status, then skips before any
+    agent dispatch — exercised against a throwaway clone with fake `gh` and
+    fake `opencode` on PATH."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
+        self.bin = os.path.join(self.base, "bin")
+        os.mkdir(self.bin)
+        self.home = os.path.join(self.base, "home")
+        os.mkdir(self.home)
+        self.marker = os.path.join(self.base, "opencode-called")
+        for name, body in (("gh", FAKE_GUARD_GH), ("opencode", FAKE_OPENCODE)):
+            path = os.path.join(self.bin, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(body)
+            os.chmod(path, 0o755)
+
+    def git(self, *args, cwd):
+        subprocess.run(
+            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+        )
+
+    def test_dirty_clone_syncs_status_and_never_dispatches(self):
+        work = os.path.join(self.base, "work")
+        os.makedirs(work)
+        self.git("init", "-q", cwd=work)
+        with open(os.path.join(work, "README.md"), "w", encoding="utf-8") as handle:
+            handle.write("x\n")
+        self.git("add", "README.md", cwd=work)
+        self.git(
+            "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+            "commit", "-q", "-m", "init", cwd=work,
+        )
+        origin = os.path.join(self.base, "origin.git")
+        subprocess.run(
+            ["git", "clone", "-q", "--bare", work, origin],
+            check=True, capture_output=True, text=True,
+        )
+        clone = os.path.join(self.base, "clone")
+        subprocess.run(
+            ["git", "clone", "-q", origin, clone],
+            check=True, capture_output=True, text=True,
+        )
+        with open(os.path.join(clone, "README.md"), "a", encoding="utf-8") as handle:
+            handle.write("dirty\n")
+        link = os.path.join(self.base, "guard-link.sh")
+        os.symlink(GUARD, link)
+        env = dict(
+            os.environ,
+            PATH=self.bin + os.pathsep + os.environ.get("PATH", ""),
+            HOME=self.home,
+            FAKE_OPENCODE_MARKER=self.marker,
+        )
+        result = subprocess.run(
+            [str(link), clone], capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "SYNC owner/repo: 1 open, 1 set (1 In review, 0 Todo, "
+            "0 In progress, 0 Backlog), 0 unchanged, 0 skipped, 0 ignored",
+            result.stdout,
+        )
+        self.assertIn("Klon schmutzig — übersprungen", result.stdout)
+        self.assertFalse(os.path.exists(self.marker), "opencode was dispatched")
 
 
 if __name__ == "__main__":

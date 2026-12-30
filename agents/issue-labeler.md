@@ -37,6 +37,9 @@ permissions:
     resource: "gh api --method PATCH *"
     effect: allow
   - action: shell
+    resource: "python3 */issue-status.py *"
+    effect: allow
+  - action: shell
     resource: "git status*"
     effect: allow
   - action: shell
@@ -116,7 +119,9 @@ Repo, gilt `gh repo view --json nameWithOwner --jq .nameWithOwner`.
    `open questions` ist vom Filter ausgenommen (Regel 6). Älteste zuerst,
    höchstens `MAX_NEW_ISSUES_PER_RUN = 5`; offene PRs nur berichten.
    Labels: exakt `ready to ride on` / `open questions`, gequotet, erst
-   nach erfolgreichem Kommentar setzen.
+   nach erfolgreichem Kommentar setzen. Danach den Ticket-Status mit
+   `issue-status.py set` setzen (`ready to ride on` ⇒ `Todo`, `open
+   questions` ⇒ `Backlog`; Regeln in `issue-workflow`, „Ticket Status“).
 5. **Fremd-Autoren** (Autor != Repo-Owner) immer mit Owner-Frage „Anfrage
    von @<author> annehmen?" ⇒ `open questions`. Größenklasse `epic` ⇒
    `open questions`. `ready to ride on` nur nach Frage-Sieb **und** einem

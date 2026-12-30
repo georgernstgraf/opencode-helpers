@@ -158,6 +158,7 @@ there, never in the repository:
 
 ```bash
 STATE="python3 $HOME/.config/opencode/skills/issue-pipeline/scripts/pipeline-state.py --tmpdir <dir>"
+STATUS="python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py"
 TARGET="--repo <owner>/<repo> --issue <N>"
 $STATE init $TARGET
 ```
@@ -165,6 +166,8 @@ $STATE init $TARGET
 Every state subcommand takes the explicit selector `$TARGET` — it makes
 parallel or foreign state files in the shared per-user temp directory
 harmless. Without a selector only a single existing state file is accepted.
+`$STATUS` sets GitHub's native ticket status — the rules and the mapping live
+in `issue-workflow`, "Ticket Status"; never write the status another way.
 
 `init` prints `NEW planning` (a fresh state file — the ticket may already carry
 a plan) or `RESUME <phase>` — after a lost session, run
@@ -218,7 +221,8 @@ instead of re-running the planner and the Frage-Sieb:
    one plan comment, and the `<!-- issue-triage-plan -->` line stays first),
    switch the label from `open questions` to `ready to ride on`
    (`gh issue edit <N> --add-label "ready to ride on" --remove-label "open
-   questions"`), and enter the plan-review loop
+   questions"`), set the ticket status to `Todo` (`$STATUS set <N> "Todo"` —
+   rules in `issue-workflow`, "Ticket Status"), and enter the plan-review loop
    (`$STATE enter $TARGET --phase plan_review`) as usual. The triage plan
    was not plan-reviewed yet, so phase 2 runs normally.
 3. **`ready to ride on`** — triage already ran planner, Frage-Sieb and an
@@ -343,7 +347,9 @@ the loop's history.
 
 ## Phase 3 — Implementation (autonomous)
 
-Before the worker starts, record the base commit of the diff:
+Set the ticket status to `In progress` (`$STATUS set <N> "In progress"` —
+rules in `issue-workflow`, "Ticket Status"). Before the worker starts, record
+the base commit of the diff:
 
 ```bash
 $STATE base $TARGET --sha "$(git rev-parse HEAD)"
@@ -414,7 +420,9 @@ pre-close pattern of `issue-workflow`.
   is the repository owner, the issue carries `owner-verdict`. When the author is
   **not** the repository owner, it carries `reporter-verdict` instead of
   `owner-verdict`, and the tester checklist comment is addressed to the reporter
-  (short, user-facing, with the expectation at every checkpoint). The label is
+  (short, user-facing, with the expectation at every checkpoint). The issue also
+  gets the status `In review` (`$STATUS set <N> "In review"` — rules in
+  `issue-workflow`, "Ticket Status"). The label is
   removed when the reporter confirms or closes the issue. Both labels are
   auto-closed after 30 days of silence by the weekly `issue-janitor`.
 - **Superseded tickets:** for every ticket the settled plan names as
@@ -457,3 +465,6 @@ which provider and model (visibility rule).
 - [ ] A triaged issue (marker comment + triage label) was adopted via
   `$STATE adopt` without a second planner/Frage-Sieb run, or the normal
   phase-1 flow applied because no triage artefact was present.
+- [ ] The ticket status tracked the pipeline (`Todo` at the triage hand-off,
+  `In progress` at phase 3, `In review` on the verdict label) via `$STATUS
+  set` — rules in `issue-workflow`, "Ticket Status".

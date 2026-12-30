@@ -289,6 +289,17 @@ gh issue edit <N> --repo <R> --add-label "<label>"
 Trägt das Issue bereits das andere der beiden Labels, im selben Aufruf
 `--remove-label "<anderes>"` ergänzen. Genau eines der beiden Labels am Ende.
 
+Danach die zweite Achse neben dem Label setzen — der GitHub-Ticket-Status; die
+Regeln stehen in `issue-workflow` („Ticket Status“):
+
+```bash
+python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py set <N> <Status> --repo <R>
+```
+
+`ready to ride on` ⇒ `Todo`, `open questions` ⇒ `Backlog`. Der Befehl liest den
+gesetzten Status zurück und meldet `STATUS #<N> …` (oder `IGNORED`, wenn der
+Token nicht schreiben darf).
+
 ### h) Supersession-Sweep
 
 Der Planner klassifiziert wie gewohnt (`superseded-by-this` / `overlaps` /
@@ -479,3 +490,6 @@ gebaut.
 - [ ] Kein Issue geschlossen/angelegt, kein Code/Commit/Push, kein
       `issue-worker`; Integritätszeilen des Ziel-Klons belegt.
 - [ ] Bericht geliefert; Fehler je Issue genannt, ohne den Lauf abzubrechen.
+- [ ] Je bearbeitetem Ticket den Ticket-Status gesetzt und zurückgelesen
+      (`ready to ride on` ⇒ `Todo`, `open questions` ⇒ `Backlog`; Regeln in
+      `issue-workflow`, „Ticket Status“).

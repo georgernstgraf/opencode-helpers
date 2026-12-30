@@ -210,6 +210,7 @@ Use this mode to explicitly begin or resume work (e.g., "issue start").
   discovery work first.
 - Update the issue description or add a progress comment with the current plan,
   scope, or todo list.
+- Set the ticket status to `In progress` (`$STATUS set <N> "In progress"`).
 - Implement the requested changes, then apply the Proactive Commit and Push
   rules — commit and push with the issue reference without waiting for a
   further request.
@@ -289,6 +290,40 @@ Applies at any time, independent of the modes:
   name its number (e.g. "Issue #123 closed"). A silent closure is not enough.
 - If any criterion is not met, do **not** close: report the status, state what
   is missing, and ask.
+
+## Ticket Status (second axis)
+
+Labels classify a ticket; GitHub's native issue **status** shows its lifecycle
+on the board and in the `Active` filter. This skill owns the mapping and its
+one writer, `issue-status.py`.
+
+```bash
+STATUS="python3 $HOME/.config/opencode/skills/issue-workflow/scripts/issue-status.py"
+```
+
+| Labels of the issue | Derived status |
+|---|---|
+| `owner-verdict` or `reporter-verdict` | `In review` |
+| `in progress` | `In progress` |
+| `ready to ride on` | `Todo` |
+| anything else | `Backlog` |
+
+- **One writer:** `gh` has no `--status` flag, an unauthorized or unavailable
+  status write is ignored silently, and every write is read back — only
+  `issue-status.py` touches the status.
+- **Explicit transitions** — `$STATUS set <N> "<status>"` moves in any
+  direction, may go backwards: work starts → `In progress`; the verdict label
+  is set (`owner-verdict`/`reporter-verdict`) → `In review`; triage labels
+  `ready to ride on` → `Todo`, `open questions` → `Backlog`; a verdict ticket
+  taken back into work → `In progress`.
+- **Catch-up** — `$STATUS sync [--dry-run]` derives the status from the labels
+  and only moves forward (never backwards): it repairs forgotten writes, the
+  reopen reset to `Backlog` and GitHub's own forward automations. The daily
+  triage guard runs it.
+- **Never** write `Done`, `Not planned` or `Duplicate` from here — they close
+  the issue; closing stays `gh issue close` (which sets the status itself).
+- `$STATUS show` lists current status, labels and derived status per issue,
+  with `*` where `sync` would write.
 
 ## Issue Creation Guidance
 
@@ -410,3 +445,6 @@ At the end of the workflow, report:
       found closed.
 - [ ] The final report names the issue number, its state, the duplicate-check
       result, and the commit messages used.
+- [ ] The ticket status followed every transition (`In progress`, `In review`,
+      `Todo`/`Backlog` from triage) via `issue-status.py` — the mapping in
+      "Ticket Status (second axis)".
