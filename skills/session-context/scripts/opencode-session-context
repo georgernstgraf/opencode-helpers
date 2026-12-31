@@ -151,7 +151,8 @@ COMPACT_TOOL = {
         "seconds, tokens and cost of the summarizing call, error) and after: "
         "a labelled ESTIMATE of the next context fill, derived from the "
         "session's first prompt size, the summary length and the tokens of "
-        "the kept last turn (inputs reported). After a completed compaction "
+        "the kept last turn (inputs reported); after_unavailable says why a "
+        "completed compaction has no estimate. After a completed compaction "
         "the status tool keeps reporting the stale pre-compaction fill until "
         "the session's next assistant step (status_stale_until_next_step). "
         "In Code Mode: tools.sessions.compact."
@@ -690,7 +691,8 @@ def context_before_keep(api, session_id, keep_id):
 
 
 def estimate_after(api, session_id, before, message, limit):
-    """Labelled estimate of the next context fill after a completed compaction.
+    """(fill, reason): the labelled estimate of the next context fill after a
+    completed compaction — or (None, why there is none).
 
         next context ~ first prompt tokens + summary tokens
                        + (context of the latest step
@@ -699,17 +701,25 @@ def estimate_after(api, session_id, before, message, limit):
     The compaction keeps the last user/assistant exchange, i.e. everything
     newer than the message named by `metadata.keepID`, and summarizes the
     rest. Without a usable keepID nothing counts as freed (conservative).
+
+    The compaction is over when this runs, and a failed read must not hide
+    it: every read gets one attempt, and an error becomes the reason.
     """
     if before is None:
-        return None
-    base = first_prompt_tokens(api, session_id)
-    if base is None:
-        return None
+        return None, "no finished assistant step"
     tokens = message.get("tokens")
     summary = _int(tokens.get("output")) if isinstance(tokens, dict) else 0
     metadata = message.get("metadata")
     keep_id = metadata.get("keepID") if isinstance(metadata, dict) else None
-    previous = context_before_keep(api, session_id, keep_id)
+    try:
+        base = first_prompt_tokens(api, session_id)
+        previous = None if base is None else context_before_keep(api, session_id, keep_id)
+    except Exception as exc:  # noqa: BLE001 - the finished compaction must survive
+        return None, "estimate read failed: {}".format(str(exc) or type(exc).__name__)
+    if base is None:
+        return None, "no finished assistant step among the first {} messages".format(
+            FIRST_STEP_MESSAGES
+        )
     if previous is None:
         previous = base
     kept = max(before["tokens"] - previous, 0)
@@ -720,7 +730,7 @@ def estimate_after(api, session_id, before, message, limit):
         "summary_tokens": summary,
         "kept_turn_tokens": kept,
     }
-    return fill
+    return fill, None
 
 
 def _timeout_argument(args):
@@ -731,7 +741,11 @@ def _timeout_argument(args):
     return max(1, min(COMPACT_MAX_TIMEOUT, seconds))
 
 
-def _compact_result(session_id, status, found, before=None, compaction=None, after=None):
+def _compact_result(session_id, status, found, before=None, compaction=None,
+                    after=None, after_unavailable=None):
+    """The compact result. `after_unavailable` says why a completed compaction
+    has no estimate; for every other status and for a present `after` it is
+    None."""
     return {
         "found": found,
         "session_id": session_id,
@@ -739,6 +753,9 @@ def _compact_result(session_id, status, found, before=None, compaction=None, aft
         "before": before,
         "compaction": compaction,
         "after": after,
+        "after_unavailable": (
+            after_unavailable if status == "completed" and after is None else None
+        ),
         "status_stale_until_next_step": status == "completed",
     }
 
@@ -769,10 +786,10 @@ def run_compact(args):
         raise RuntimeError("compaction of {} returned no message id".format(session_id))
     message, outcome = await_compaction(api, session_id, message_id, started, timeout)
     compaction = build_compaction(message_id, message, time.monotonic() - started)
-    after = None
+    after, reason = (None, None)
     if outcome == "completed":
-        after = estimate_after(api, session_id, before, message, limit)
-    return _compact_result(session_id, outcome, True, before, compaction, after)
+        after, reason = estimate_after(api, session_id, before, message, limit)
+    return _compact_result(session_id, outcome, True, before, compaction, after, reason)
 
 
 # --------------------------------------------------------------------------

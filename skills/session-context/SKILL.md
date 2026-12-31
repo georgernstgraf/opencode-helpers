@@ -132,6 +132,7 @@ Result of a completed compaction (`before`, `compaction` and `after` are
     "estimated": true,
     "inputs": {"first_prompt_tokens": 12285, "summary_tokens": 289, "kept_turn_tokens": 1865}
   },
+  "after_unavailable": null,
   "status_stale_until_next_step": true
 }
 ```
@@ -150,6 +151,12 @@ Result of a completed compaction (`before`, `compaction` and `after` are
   for `busy` and `not_found`.
 - `after` exists only for `completed`, and only when the session's latest
   finished assistant step and its first one could be read.
+- `after_unavailable` says why a `completed` compaction has no estimate; it is
+  `null` whenever `after` is given or the status is not `completed`. Reasons:
+  `no finished assistant step`, `no finished assistant step among the first
+  10 messages`, or `estimate read failed: …` when one of the two message
+  reads behind the estimate fails. The compaction is over by then and stays
+  reported; each read gets one attempt, no retry.
 - `limit`, `percent` and `headroom` of `before` and `after` follow the
   `status` conventions (`null` for an unknown model limit).
 
@@ -182,6 +189,21 @@ first `status` call after another step is.
 
 Call `compact` only on a session the caller may change: from then on the
 session's model sees the summary instead of the older messages.
+
+## Measured limits
+
+Against OpenCode v2.7.0 (2026-12-31):
+
+- The message endpoint caps `limit` at 200; above it the API answers
+  `HTTP 400 InvalidRequestError`. `order` must be `asc` or `desc`. The session
+  list has no such cap (`limit=1000` is accepted).
+- The estimate looks for the kept turn in the newest 200 messages. When the
+  last turn alone is longer than that window, `metadata.keepID` is outside it;
+  the tool cannot find the step before the kept exchange and falls back to the
+  conservative estimate (nothing counted as freed).
+- `list` and `find` see only the 200 newest sessions of the host. That is the
+  server's own `SESSION_FETCH_LIMIT` (pre-existing), not an API cap; older
+  sessions are invisible to both tools.
 
 ## Registration
 

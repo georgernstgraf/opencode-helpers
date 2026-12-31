@@ -28,6 +28,9 @@ class MockOpenCode:
         self.compactions = dict(compactions or {})
         self.requests = []
         self.acks = []
+        # session id -> from this message read on (counted after the compact
+        # POST, 1 = the first poll) every read fails with a 500
+        self.fail_message_reads = {}
         self.port = None
         self._reads_since_post = {}
         self._records = {}
@@ -90,8 +93,8 @@ class MockOpenCode:
             if rest.endswith("/message"):
                 session_id = rest[: -len("/message")]
                 window = self.message_window(session_id, query)
-                if isinstance(window, dict):
-                    return 400, window
+                if isinstance(window, tuple):
+                    return window  # a rejected query or a failing read
                 return 200, {"data": window}
             if rest.endswith("/compact"):
                 return self.compact(method, rest[: -len("/compact")], body)
@@ -109,8 +112,9 @@ class MockOpenCode:
     def message_window(self, session_id, query):
         """The stored messages, honouring `order` (default desc) and `limit`.
 
-        The query is validated as the server does: limit 1–200, order asc
-        or desc — anything else is an `InvalidRequestError`.
+        Returns a list, or (status, payload) when the query is rejected as the
+        server does — limit 1–200, order asc or desc — or when the read is set
+        to fail (`fail_message_reads`).
         """
         order = (query.get("order") or ["desc"])[-1]
         try:
@@ -125,7 +129,10 @@ class MockOpenCode:
                 if limit < 1 else "Expected a value less than or equal to 200",
                 "limit",
             )
-        self._advance_compaction(session_id)
+        reads = self._advance_compaction(session_id)
+        fail_from = self.fail_message_reads.get(session_id)
+        if reads is not None and fail_from is not None and reads >= fail_from:
+            return 500, {"_tag": "TestCase", "message": "boom"}
         messages = list(self.messages.get(session_id) or [])
         if order != "asc":
             messages.reverse()
@@ -133,7 +140,7 @@ class MockOpenCode:
 
     @staticmethod
     def _invalid(message, field):
-        return {
+        return 400, {
             "_tag": "InvalidRequestError",
             "message": '{}\n  at ["{}"]'.format(message, field),
             "kind": "Query",
@@ -177,14 +184,19 @@ class MockOpenCode:
         return 200, ack
 
     def _advance_compaction(self, session_id):
-        """Every message read after a compact POST moves the script one step."""
+        """Every message read after a compact POST moves the script one step.
+
+        Returns how many reads the session has had since its POST, or None
+        when there was none.
+        """
         reads = self._reads_since_post.get(session_id)
         if reads is None:
-            return
+            return None
         self._reads_since_post[session_id] = reads + 1
         spec = self.compactions[session_id]
         states = spec["states"]
         self._store_compaction(session_id, states[min(reads + 1, len(states)) - 1])
+        return reads + 1
 
     def _store_compaction(self, session_id, state):
         """Append the compaction message (as the server does) and set its state."""

@@ -8,6 +8,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -309,12 +310,14 @@ class CompactToolTest(ServerCase):
         options.update(overrides)
         return mock_api.compaction_script("msg_c9", **options)
 
-    def _message_reads(self, mock):
-        """(order, limit) of every message window the server asked for."""
+    def _message_reads(self, mock, session_id=None):
+        """(order, limit) of every message window the server asked for —
+        for one session only when its id is given."""
         return [
             (request["query"]["order"][0], request["query"]["limit"][0])
             for request in mock.requests
             if request["path"].endswith("/message")
+            and (session_id is None or request["path"] == "/api/session/{}/message".format(session_id))
         ]
 
     def test_completed_reports_before_compaction_and_the_estimate(self):
@@ -348,6 +351,7 @@ class CompactToolTest(ServerCase):
                 "inputs": {"first_prompt_tokens": 12500, "summary_tokens": 344,
                            "kept_turn_tokens": 1600},
             },
+            "after_unavailable": None,
             "status_stale_until_next_step": True,
         })
         self.assertEqual(len(mock.posts), 1)
@@ -451,6 +455,7 @@ class CompactToolTest(ServerCase):
                            "error": {"message": "Nothing to compact yet",
                                      "type": "compaction.unavailable"}},
             "after": None,
+            "after_unavailable": None,
             "status_stale_until_next_step": False,
         })
 
@@ -475,6 +480,7 @@ class CompactToolTest(ServerCase):
             "compaction": {"id": "msg_c9", "state": "running", "tokens": None,
                            "cost": None, "error": None},
             "after": None,
+            "after_unavailable": None,
             "status_stale_until_next_step": False,
         })
         self.assertEqual(len(mock.posts), 1)
@@ -530,6 +536,7 @@ class CompactToolTest(ServerCase):
             "before": None,
             "compaction": None,
             "after": None,
+            "after_unavailable": None,
             "status_stale_until_next_step": False,
         })
         self.assertEqual(mock.posts, [])
@@ -547,6 +554,7 @@ class CompactToolTest(ServerCase):
             "before": None,
             "compaction": None,
             "after": None,
+            "after_unavailable": None,
             "status_stale_until_next_step": False,
         })
         self.assertEqual(mock.posts, [])
@@ -577,11 +585,84 @@ class CompactToolTest(ServerCase):
             compactions={"ses_fresh": self._new_compaction(keep_id="msg_u1")},
         )
         payload = self._tool(mock, "compact", {"session_id": "ses_fresh"})
+        del payload["compaction"]["seconds"]
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_fresh",
+            "status": "completed",
+            "before": None,
+            "compaction": {"id": "msg_c9", "state": "completed",
+                           "tokens": {"input": 635, "cache_read": 14800, "output": 344},
+                           "cost": 0.000421842, "error": None},
+            "after": None,
+            "after_unavailable": "no finished assistant step",
+            "status_stale_until_next_step": True,
+        })
+
+    def test_completed_without_a_first_step_in_the_window_names_it(self):
+        """A finished step, but none among the first ten messages: the reason
+        says which read came up empty."""
+        messages = [mock_api.message("msg_u{}".format(n), "user") for n in range(11)]
+        messages.append(
+            mock_api.assistant_step(700, 0, 400, cache_write=12300, message_id="msg_a1"))
+        mock = self._mock(
+            sessions=[mock_api.session("ses_chatter", "issue-planner", "Eleven prompts", 3000)],
+            messages={"ses_chatter": messages},
+            compactions={"ses_chatter": self._new_compaction(keep_id="msg_u10")},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_chatter"})
         self.assertEqual(payload["status"], "completed")
-        self.assertEqual(payload["compaction"]["state"], "completed")
-        self.assertIsNone(payload["before"])
+        self.assertEqual(payload["before"]["tokens"], 13400)
         self.assertIsNone(payload["after"])
-        self.assertTrue(payload["status_stale_until_next_step"])
+        self.assertEqual(payload["after_unavailable"],
+                         "no finished assistant step among the first 10 messages")
+
+    def test_completed_result_survives_a_failing_estimate_read(self):
+        """The compaction is over when the estimate reads run: a failing read
+        must not turn the call into an error — it becomes the reason."""
+        turns = self._three_turns()
+        mock = self._mock(
+            sessions=[mock_api.session("ses_first_read", "issue-planner", "First read", 3000),
+                      mock_api.session("ses_second_read", "issue-planner", "Second read", 2000)],
+            messages={"ses_first_read": list(turns), "ses_second_read": list(turns)},
+            compactions={"ses_first_read": self._new_compaction(),
+                         "ses_second_read": self._new_compaction()},
+        )
+        # Reads are counted after the POST: 1 is the poll that sees the
+        # completed message, 2 and 3 are the estimate's asc and desc window.
+        mock.fail_message_reads = {"ses_first_read": 2, "ses_second_read": 3}
+        boom = 'failed: HTTP 500 — {"_tag": "TestCase", "message": "boom"}'
+        expected = {
+            "ses_first_read": (
+                [("desc", "5"), ("desc", "50"), ("asc", "10")],
+                "estimate read failed: OpenCode API /api/session/ses_first_read"
+                "/message?limit=10&order=asc " + boom,
+            ),
+            "ses_second_read": (
+                [("desc", "5"), ("desc", "50"), ("asc", "10"), ("desc", "200")],
+                "estimate read failed: OpenCode API /api/session/ses_second_read"
+                "/message?limit=200&order=desc " + boom,
+            ),
+        }
+        for session_id, (reads, reason) in expected.items():
+            payload = self._tool(mock, "compact", {"session_id": session_id})
+            self.assertEqual(payload.pop("after_unavailable"), reason, session_id)
+            del payload["compaction"]["seconds"]
+            self.assertEqual(payload, {
+                "found": True,
+                "session_id": session_id,
+                "status": "completed",
+                "before": {"tokens": 15500, "limit": 100000, "percent": 15.5,
+                           "headroom": 84500},
+                "compaction": {"id": "msg_c9", "state": "completed",
+                               "tokens": {"input": 635, "cache_read": 14800,
+                                          "output": 344},
+                               "cost": 0.000421842, "error": None},
+                "after": None,
+                "status_stale_until_next_step": True,
+            }, session_id)
+            # One attempt per read: the failed window was not asked for again.
+            self.assertEqual(self._message_reads(mock, session_id), reads, session_id)
 
 
 class ApiClientTest(unittest.TestCase):
@@ -639,6 +720,46 @@ class ApiClientTest(unittest.TestCase):
         self.assertEqual(argument({"timeout_seconds": -3}), 1)
         self.assertEqual(argument({"timeout_seconds": 0}), 120)
         self.assertEqual(argument({"timeout_seconds": "later"}), 120)
+
+
+class SkillToolReferenceTest(ServerCase):
+    """Skills, commands and agents name the sessions tools in their Code Mode
+    form, `tools.sessions.<name>`. Every name they use must be advertised by
+    this server: a skill must not name a tool that does not exist, and the
+    server must not quietly drop one the skills rely on."""
+
+    DOCUMENTS = ("skills/*/SKILL.md", "commands/*.md", "agents/*.md")
+    REFERENCE = re.compile(r"tools\.sessions\.([A-Za-z0-9_]+)")
+
+    def test_named_sessions_tools_are_advertised(self):
+        references = {}
+        for pattern in self.DOCUMENTS:
+            for path in sorted(ROOT.glob(pattern)):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                for number, line in enumerate(lines, 1):
+                    for match in self.REFERENCE.finditer(line):
+                        where = "{}:{}: {}".format(
+                            path.relative_to(ROOT), number, match.group(0))
+                        references.setdefault(match.group(1), []).append(where)
+        # A scan that finds nothing would prove nothing.
+        self.assertTrue(references)
+        out = self._call(
+            [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            ],
+            "http://127.0.0.1:1",
+        )
+        advertised = [tool["name"] for tool in out[1]["result"]["tools"]]
+        missing = {
+            name: places for name, places in sorted(references.items())
+            if name not in advertised
+        }
+        self.assertEqual(
+            missing, {},
+            "tools.sessions.* named in skills/commands/agents but not advertised "
+            "by the sessions MCP server: " + json.dumps(missing, indent=2),
+        )
 
 
 if __name__ == "__main__":
