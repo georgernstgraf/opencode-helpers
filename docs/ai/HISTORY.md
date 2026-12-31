@@ -3,13 +3,33 @@ type: History Archive
 title: History
 description: Chronological archive of superseded decisions and pruned entries.
 tags: [helpers, history]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-31T19:25:10Z }
 status: stable
 ---
 # History
 
 Chronological archive of superseded decisions and pruned entries.
 Entries here are no longer active truth. Never delete from this file.
+
+## 2026-12-17 (SUPERSEDED 2026-12-31, origin: DECISIONS.md, reason: #185 — das `sessions`-MCP hat die Schreib-Aktion `compact`): #172 — Titelzusatz „Read-only“ und Klausel „keine Session-Mutation“
+
+Überschrieben sind genau zwei Stellen des Eintrags „`sessions` MCP + Session-Wiederverwendung in der Issue-Pipeline (#172)“; alle übrigen Aussagen dieses Eintrags gelten weiter. Nachfolger: DECISIONS 2026-12-31 (#185).
+
+- **Titel bis 2026-12-31:** `` ## 2026-12-17: Read-only `sessions` MCP + Session-Wiederverwendung in der Issue-Pipeline (#172) ``
+- **Satz im Choice-Punkt bis 2026-12-31 (nach „`state` (active/idle), `outcome`.“):** „Keine Schwellen, kein `verdict`, keine Session-Mutation.“
+- **Origin**: docs/ai/DECISIONS.md (#172, Titel und ein Satz im Choice-Punkt); Grund: #185 — das `sessions`-MCP ist seit 2026-12-31 Telemetrie plus genau eine Aktion (`compact`).
+
+## 2026-12-30 (SUPERSEDED 2026-12-31, origin: ARCHITECTURE.md, reason: #185 — das `sessions`-MCP ist Telemetrie plus eine Aktion, nicht mehr read-only): `session-context`-Zeilen mit den Zusagen „Read-only“ und „no session mutation“
+
+- **Skript-Zeile bis 2026-12-31 (Anfang):** „Read-only MCP server (Python 3, stdlib only), registered as `sessions` (tools `status`/`list`/`find`)“
+- **`issue-pipeline`-Zeile bis 2026-12-31 (Ausschnitt):** „… live in the skill and consult the read-only `sessions` MCP …“
+- **Skill-Zeile bis 2026-12-31:** „Read-only OpenCode session telemetry MCP server `sessions` (context fill, last-step/cumulative tokens and cost, active state); data only — no thresholds, no verdicts, no session mutation“
+- **Origin**: docs/ai/ARCHITECTURE.md (Zeilen für das Skript `opencode-session-context`, den Skill `session-context` und `issue-pipeline`); Grund: #185 — vier Tools `status`/`list`/`find`/`compact`, die drei Telemetrie-Tools liefern weiterhin nur Daten.
+
+## 2026-12-17 (SUPERSEDED 2026-12-31, origin: STATE.md, reason: #185 — das `sessions`-MCP ist Telemetrie plus eine Aktion, nicht mehr read-only): #172-Absatz — „Neuer read-only MCP-Server `sessions`“
+
+- **Satz im Absatz „`sessions` MCP + Session-Wiederverwendung in der Issue-Pipeline (#172, 2026-12-17) — CLOSING“ bis 2026-12-31 (Anfang):** „Neuer read-only MCP-Server `sessions` (`skills/session-context/scripts/opencode-session-context`, Tools `status`/`list`/`find`)“
+- **Origin**: docs/ai/STATE.md (#172-Absatz); Grund: #185 — das `sessions`-MCP hat seit 2026-12-31 zusätzlich die Aktion `compact`.
 
 ## 2026-12-30 (SUPERSEDED 2026-12-30, origin: HANDOFF.md, reason: erledigt in #182 — `init`-Hinweis gelandet in `f7f041b`): Task 16 — `pipeline-state.py init` nennt nach `NEW planning` den Triage-Check
 

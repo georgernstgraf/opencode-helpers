@@ -3,7 +3,7 @@ type: Handoff
 title: Handoff
 description: Open tasks for the next session.
 tags: [helpers, handoff]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-30T17:27:00Z }
+generated: { by: opencode/knowledge-persistence, at: 2026-12-31T19:25:10Z }
 status: stable
 ---
 Open tasks:
@@ -19,9 +19,14 @@ Open tasks:
       gegenprüfen (Flotten-Stand: think/claw/elite/gregor/kik verifiziert;
       `opencode mcp list` → deepseek + sessions, zweiter Lauf wegen
       Stale-Quirk).
-2. [ ] `~/AGENTS.md` (unversioniert) nennt nur die `skills`/`agents`-Symlinks;
+2. [x] `~/AGENTS.md` (unversioniert) nennt nur die `skills`/`agents`-Symlinks;
       die `commands`-Kette (seit #138) dort nachziehen, falls die Datei weiter
       gepflegt wird.
+      Erledigt am 2026-12-31 in #185: `~/.config/opencode/commands` →
+      `~/repos/georgernstgraf/opencode-helpers/commands` ist in `~/AGENTS.md`
+      nachgezogen (vor Ort korrigiert, unversioniert); das zugehörige
+      Host-Wissen zu elites `opencode.service` liegt in
+      `~/svn/georg/docs/ai/` (r8137, r8139).
 
 3. [ ] Policy observation: the continuous issue-awareness workflow
       (`AGENTS.global.md` + proactive commit/push) shipped 2026-09-15.
@@ -100,7 +105,32 @@ Open tasks:
         `opencode mcp list` gegenprüfen; solange läuft swift ohne
         Fleet-Config weiter.
 
-Last updated: 2026-12-30.
+16. [ ] #185 **Rollout von `compact`.** Sessions sehen das Tool erst, nachdem
+        der opencode-Server seine MCP-Server neu verbunden hat. **elite:** beim
+        nächsten `systemctl --user restart opencode.service` ohne aktive
+        Session (die experimentelle Route
+        `POST /api/experimental/mcp/sessions/disconnect` + `/connect` ginge
+        ohne Restart — Entscheidung des Owners). **Die übrigen Hosts:**
+        zuerst der Repo-Pull; die Host-Schritte des `full-sync` decken beides.
+17. [ ] #185 **`SESSION_FETCH_LIMIT`.** `sessions.list` / `find` holen nur
+        die 200 jüngsten Sessions, obwohl die API mehr liefert (`limit=500` →
+        alle; elite hatte am 2026-12-31 224). Die Konstante (eine Zeile)
+        anheben, bevor eine resumed Pipeline eine Session dadurch verliert.
+18. [ ] #185 **Recent-context-Budget nachmessen.** Die Kappe
+        `RECENT_CONTEXT_BUDGET_TOKENS = 20000` ruht auf drei echten
+        Kompaktierungen (GLM-Modelle, 1M-Fenster, ein Host). Dokumentiert
+        OpenCode sein Budget oder tauchen andere Kontextfenster in der Flotte
+        auf, ersetzt der dokumentierte Wert die Konstante.
+19. [ ] #185 **Cross-Parent-Resume ist unverifiziert.** Der Triage-Hand-off in
+        `skills/issue-pipeline/SKILL.md` dispatcht deshalb weiterhin einen
+        frischen Planner. Erweist sich das Fortsetzen einer Kind-Session von
+        einem anderen Elternteil als funktionierend, kann diese
+        Planner-Session wie jede andere Rolle durch die
+        Wiederverwendungs-Tabelle gehen.
+20. [ ] #185 (niedrig) `tests/test_session_context_mcp.py` ohne `discover`
+        lauffähig machen (Sibling-Import) — oder dokumentiert lassen.
+
+Last updated: 2026-12-31.
 
 ## Erledigt am 2026-11-11 (Flotten-Nachzug)
 
