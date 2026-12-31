@@ -4,6 +4,8 @@ Hermetic: an in-process mock of the local OpenCode v2 API answers the HTTP
 calls; no live server and no network beyond loopback are touched.
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import subprocess
@@ -18,7 +20,18 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "skills" / "session-context" / "scripts" / "opencode-session-context"
 
 
-class SessionContextMcpTest(unittest.TestCase):
+def load_server():
+    """The server as an importable module (the script has no .py extension)."""
+    loader = importlib.machinery.SourceFileLoader("opencode_session_context", str(SERVER))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class ServerCase(unittest.TestCase):
+    """Drives the server over stdio: one process, one JSON-RPC message list."""
+
     def _call(self, messages, service_url, service_file=None):
         payload = "\n".join(json.dumps(m) for m in messages) + "\n"
         env = dict(os.environ)
@@ -43,6 +56,20 @@ class SessionContextMcpTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
+    def _tool(self, mock, name, arguments):
+        """The payload of one tools/call against the mock."""
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }],
+            mock.url,
+        )
+        self.assertIn("result", out[0], out[0])
+        return json.loads(out[0]["result"]["content"][0]["text"])
+
+
+class SessionContextMcpTest(ServerCase):
     def _fixture(self):
         sessions = [
             mock_api.session("ses_planner", "issue-planner", "Plan Issue #7",
@@ -88,10 +115,18 @@ class SessionContextMcpTest(unittest.TestCase):
         )
         by_id = {m["id"]: m for m in out}
         self.assertEqual(by_id[1]["result"]["serverInfo"]["name"], "sessions")
+        self.assertEqual(by_id[1]["result"]["serverInfo"]["version"], "1.1.0")
         names = [t["name"] for t in by_id[2]["result"]["tools"]]
-        self.assertEqual(names, ["status", "list", "find"])
+        self.assertEqual(names, ["status", "list", "find", "compact"])
         status_schema = by_id[2]["result"]["tools"][0]["inputSchema"]
         self.assertIn("session_id", status_schema["properties"])
+        compact_schema = by_id[2]["result"]["tools"][3]["inputSchema"]
+        self.assertEqual(compact_schema["required"], ["session_id"])
+        timeout = compact_schema["properties"]["timeout_seconds"]
+        self.assertEqual(
+            (timeout["minimum"], timeout["maximum"], timeout["default"]),
+            (1, 600, 120),
+        )
 
     def test_status_reports_fill_cost_and_uses_service_file(self):
         mock = self._fixture()
@@ -229,6 +264,381 @@ class SessionContextMcpTest(unittest.TestCase):
         )
         self.assertIn("error", out[0])
         self.assertIn("service file", out[0]["error"]["message"])
+
+
+class CompactToolTest(ServerCase):
+    """The compact tool: POST, polling, result shape and the fill estimate."""
+
+    def _three_turns(self):
+        """Three exchanges; every number is chosen to be checkable by hand.
+
+        Assistant steps carry input + cache.read + cache.write + output:
+          msg_a1  800 + 0 + 11700 + 100  -> first prompt 12500
+          msg_a2  100 + 12900 + 0 + 900  -> context 13900, the step before the
+                                            kept exchange (keepID = msg_u3)
+          msg_a3  200 + 14800 + 0 + 500  -> context 15500, the latest step
+        so the kept exchange counts for 15500 - 13900 = 1600 tokens.
+        """
+        return [
+            mock_api.message("msg_u1", "user"),
+            mock_api.assistant_step(800, 0, 100, cache_write=11700, message_id="msg_a1"),
+            mock_api.message("msg_u2", "user"),
+            mock_api.assistant_step(100, 12900, 900, message_id="msg_a2"),
+            mock_api.message("msg_u3", "user"),
+            mock_api.assistant_step(200, 14800, 500, message_id="msg_a3"),
+        ]
+
+    def _mock(self, sessions, messages, active=None, compactions=None, models=None):
+        mock = mock_api.MockOpenCode(
+            sessions=sessions,
+            active=active,
+            messages=messages,
+            models=models if models is not None else [
+                {"id": "deepseek-flash", "providerID": "deepseek",
+                 "limit": {"context": 100000, "output": 10000}},
+            ],
+            compactions=compactions,
+        ).start()
+        self.addCleanup(mock.stop)
+        return mock
+
+    def _new_compaction(self, **overrides):
+        """A compaction script for msg_c9; the numbers of the three-turn fixture."""
+        options = {"output": 344, "cache_read": 14800,
+                   "cost": 0.000421842, "keep_id": "msg_u3"}
+        options.update(overrides)
+        return mock_api.compaction_script("msg_c9", **options)
+
+    def _message_reads(self, mock):
+        """(order, limit) of every message window the server asked for."""
+        return [
+            (request["query"]["order"][0], request["query"]["limit"][0])
+            for request in mock.requests
+            if request["path"].endswith("/message")
+        ]
+
+    def test_completed_reports_before_compaction_and_the_estimate(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_multi", "issue-planner", "Three turns", 3000)],
+            messages={"ses_multi": self._three_turns()},
+            compactions={"ses_multi": self._new_compaction(states=["running", "completed"])},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_multi"})
+        seconds = payload["compaction"].pop("seconds")
+        # Seen `running` on the first poll, `completed` one poll later.
+        self.assertGreaterEqual(seconds, 1.0)
+        self.assertLess(seconds, 30)
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_multi",
+            "status": "completed",
+            "before": {"tokens": 15500, "limit": 100000, "percent": 15.5,
+                       "headroom": 84500},
+            "compaction": {
+                "id": "msg_c9",
+                "state": "completed",
+                "tokens": {"input": 635, "cache_read": 14800, "output": 344},
+                "cost": 0.000421842,
+                "error": None,
+            },
+            # 12500 (first prompt) + 344 (summary) + 1600 (kept exchange) = 14444
+            "after": {
+                "tokens": 14444, "limit": 100000, "percent": 14.4, "headroom": 85556,
+                "estimated": True,
+                "inputs": {"first_prompt_tokens": 12500, "summary_tokens": 344,
+                           "kept_turn_tokens": 1600},
+            },
+            "status_stale_until_next_step": True,
+        })
+        self.assertEqual(len(mock.posts), 1)
+        post = mock.posts[0]
+        self.assertEqual(post["path"], "/api/session/ses_multi/compact")
+        self.assertEqual(json.loads(post["body"]), {})
+        self.assertTrue(post["authorization"].startswith("Basic "))
+        self.assertTrue(post["content_type"].startswith("application/json"))
+        reads = self._message_reads(mock)
+        self.assertIn(("desc", "5"), reads)     # the pre-compaction fill
+        self.assertIn(("desc", "50"), reads)    # the polls for the new message
+        self.assertIn(("asc", "10"), reads)     # the first prompt
+        self.assertIn(("desc", "200"), reads)   # the widest window the API allows
+
+    def test_single_turn_session_estimates_context_plus_summary(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_once", "issue-planner", "One turn", 3000)],
+            messages={"ses_once": [
+                mock_api.message("msg_u1", "user"),
+                # first prompt 700 + 0 + 12300 = 13000, answer 400
+                mock_api.assistant_step(700, 0, 400, cache_write=12300, message_id="msg_a1"),
+            ]},
+            compactions={"ses_once": self._new_compaction(keep_id="msg_u1")},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_once"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["before"]["tokens"], 13400)
+        # Nothing is older than the kept exchange: after = before + summary.
+        self.assertEqual(payload["after"], {
+            "tokens": 13744, "limit": 100000, "percent": 13.7, "headroom": 86256,
+            "estimated": True,
+            "inputs": {"first_prompt_tokens": 13000, "summary_tokens": 344,
+                       "kept_turn_tokens": 400},
+        })
+
+    def test_unusable_keep_id_frees_nothing(self):
+        turns = self._three_turns()
+        mock = self._mock(
+            sessions=[mock_api.session("ses_nokeep", "issue-planner", "No keepID", 3000),
+                      mock_api.session("ses_orphan", "issue-planner", "Orphan keepID", 2000)],
+            messages={"ses_nokeep": list(turns), "ses_orphan": list(turns)},
+            compactions={
+                # metadata without keepID / a keepID that names no stored message
+                "ses_nokeep": self._new_compaction(keep_id=None),
+                "ses_orphan": self._new_compaction(keep_id="msg_missing"),
+            },
+        )
+        for session_id in ("ses_nokeep", "ses_orphan"):
+            payload = self._tool(mock, "compact", {"session_id": session_id})
+            self.assertEqual(payload["status"], "completed", session_id)
+            # conservative: 12500 + 344 + (15500 - 12500) = 15500 + 344
+            self.assertEqual(payload["after"]["inputs"], {
+                "first_prompt_tokens": 12500, "summary_tokens": 344,
+                "kept_turn_tokens": 3000,
+            }, session_id)
+            self.assertEqual(payload["after"]["tokens"], 15500 + 344, session_id)
+
+    def test_unknown_model_limit_leaves_the_estimate_without_percent(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_multi", "issue-planner", "Three turns", 3000)],
+            messages={"ses_multi": self._three_turns()},
+            compactions={"ses_multi": self._new_compaction()},
+            models=[],
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_multi"})
+        self.assertEqual(payload["status"], "completed")
+        for block in (payload["before"], payload["after"]):
+            self.assertIsNone(block["limit"])
+            self.assertIsNone(block["percent"])
+            self.assertIsNone(block["headroom"])
+
+    def test_failed_compaction_reports_the_error_verbatim(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_empty", "issue-planner", "Empty", 3000)],
+            messages={"ses_empty": [mock_api.message("msg_u1", "user")]},
+            compactions={"ses_empty": self._new_compaction(states=["failed"])},
+        )
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "compact",
+                           "arguments": {"session_id": "ses_empty"}},
+            }],
+            mock.url,
+        )
+        text = out[0]["result"]["content"][0]["text"]
+        self.assertIn(
+            '"error": {"message": "Nothing to compact yet", '
+            '"type": "compaction.unavailable"}',
+            text,
+        )
+        payload = json.loads(text)
+        del payload["compaction"]["seconds"]
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_empty",
+            "status": "failed",
+            "before": None,
+            "compaction": {"id": "msg_c9", "state": "failed", "tokens": None,
+                           "cost": None,
+                           "error": {"message": "Nothing to compact yet",
+                                     "type": "compaction.unavailable"}},
+            "after": None,
+            "status_stale_until_next_step": False,
+        })
+
+    def test_timeout_reports_the_last_state_seen(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_slow", "issue-planner", "Still running", 3000)],
+            messages={"ses_slow": self._three_turns()},
+            compactions={"ses_slow": self._new_compaction(states=["running"])},
+        )
+        payload = self._tool(
+            mock, "compact", {"session_id": "ses_slow", "timeout_seconds": 1}
+        )
+        seconds = payload["compaction"].pop("seconds")
+        self.assertGreaterEqual(seconds, 1.0)
+        self.assertLess(seconds, 10)
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_slow",
+            "status": "timeout",
+            "before": {"tokens": 15500, "limit": 100000, "percent": 15.5,
+                       "headroom": 84500},
+            "compaction": {"id": "msg_c9", "state": "running", "tokens": None,
+                           "cost": None, "error": None},
+            "after": None,
+            "status_stale_until_next_step": False,
+        })
+        self.assertEqual(len(mock.posts), 1)
+
+    def test_timeout_before_the_message_is_stored_reports_no_compaction(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_queued", "issue-planner", "Queued", 3000)],
+            messages={"ses_queued": self._three_turns()},
+            compactions={"ses_queued": self._new_compaction(states=[None])},
+        )
+        payload = self._tool(
+            mock, "compact", {"session_id": "ses_queued", "timeout_seconds": 1}
+        )
+        self.assertEqual(payload["status"], "timeout")
+        self.assertIsNone(payload["compaction"])
+        self.assertIsNone(payload["after"])
+        self.assertFalse(payload["status_stale_until_next_step"])
+        self.assertEqual(len(mock.posts), 1)
+
+    def test_older_compaction_message_does_not_count_as_the_new_one(self):
+        turns = self._three_turns()
+        earlier = mock_api.compaction_script("msg_c1", output=999, keep_id="msg_u1")
+        turns[2:2] = [mock_api.compaction_message(earlier, "completed")]
+        mock = self._mock(
+            sessions=[mock_api.session("ses_multi", "issue-planner", "Compacted before", 3000)],
+            messages={"ses_multi": turns},
+            # the new message is absent, then running, then completed
+            compactions={"ses_multi": self._new_compaction(states=[None, "running", "completed"])},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_multi"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["compaction"]["id"], "msg_c9")
+        self.assertGreaterEqual(payload["compaction"]["seconds"], 2.0)
+        # The summary of the new compaction (344), not of the old one (999).
+        self.assertEqual(payload["after"]["inputs"], {
+            "first_prompt_tokens": 12500, "summary_tokens": 344,
+            "kept_turn_tokens": 1600,
+        })
+        self.assertEqual(payload["after"]["tokens"], 14444)
+
+    def test_busy_session_is_refused_without_a_post(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_busy", "issue-worker", "Running", 3000)],
+            messages={"ses_busy": self._three_turns()},
+            active={"ses_busy": {"type": "running"}},
+            compactions={"ses_busy": self._new_compaction()},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_busy"})
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_busy",
+            "status": "busy",
+            "before": None,
+            "compaction": None,
+            "after": None,
+            "status_stale_until_next_step": False,
+        })
+        self.assertEqual(mock.posts, [])
+
+    def test_unknown_session_is_not_posted_to(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_multi", "issue-planner", "Three turns", 3000)],
+            messages={},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_absent"})
+        self.assertEqual(payload, {
+            "found": False,
+            "session_id": "ses_absent",
+            "status": "not_found",
+            "before": None,
+            "compaction": None,
+            "after": None,
+            "status_stale_until_next_step": False,
+        })
+        self.assertEqual(mock.posts, [])
+
+    def test_missing_session_id_is_an_invalid_params_error(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_multi", "issue-planner", "Three turns", 3000)],
+            messages={},
+        )
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "compact", "arguments": {}},
+            }],
+            mock.url,
+        )
+        self.assertEqual(out[0]["error"]["code"], -32602)
+        self.assertIn("session_id", out[0]["error"]["message"])
+        self.assertEqual(mock.requests, [])
+
+    def test_completed_without_a_finished_step_has_no_fill(self):
+        mock = self._mock(
+            sessions=[mock_api.session("ses_fresh", "issue-planner", "No step", 3000)],
+            messages={"ses_fresh": [
+                mock_api.message("msg_u1", "user"),
+                {"id": "msg_a1", "type": "assistant", "tokens": None},  # never finished
+            ]},
+            compactions={"ses_fresh": self._new_compaction(keep_id="msg_u1")},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_fresh"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["compaction"]["state"], "completed")
+        self.assertIsNone(payload["before"])
+        self.assertIsNone(payload["after"])
+        self.assertTrue(payload["status_stale_until_next_step"])
+
+
+class ApiClientTest(unittest.TestCase):
+    """`Api.get` and `Api.post`: one request path, one error mapping."""
+
+    def setUp(self):
+        self.server = load_server()
+        self.mock = mock_api.MockOpenCode(
+            sessions=[mock_api.session("ses_api", "issue-planner", "Api", 1000)],
+            compactions={"ses_api": mock_api.compaction_script("msg_c1")},
+        ).start()
+        self.addCleanup(self.mock.stop)
+        self.api = self.server.Api(self.mock.url, "secret")
+
+    def test_post_sends_a_json_object_and_unwraps_the_envelope(self):
+        ack = self.api.post("/api/session/ses_api/compact", {})
+        self.assertEqual(ack["id"], "msg_c1")
+        self.assertEqual(ack["sessionID"], "ses_api")
+        request = self.mock.posts[0]
+        self.assertEqual(request["method"], "POST")
+        self.assertEqual(request["body"], "{}")
+        self.assertTrue(request["content_type"].startswith("application/json"))
+        self.assertTrue(request["authorization"].startswith("Basic "))
+
+    def test_404_is_not_found_for_both_methods(self):
+        with self.assertRaises(self.server.NotFound):
+            self.api.get("/api/session/ses_absent")
+        with self.assertRaises(self.server.NotFound):
+            self.api.post("/api/session/ses_absent/compact", {})
+
+    def test_other_http_errors_carry_status_and_detail(self):
+        cases = (
+            (lambda: self.api.get("/api/failure"), 500, "boom"),
+            (lambda: self.api.post("/api/failure", {}), 500, "boom"),
+            # the mock rejects a body that is not a JSON object, as the server does
+            (lambda: self.api.post("/api/session/ses_api/compact", [1, 2, 3]),
+             400, "Expected a valid JSON body"),
+        )
+        for call, code, detail in cases:
+            with self.assertRaises(RuntimeError) as caught:
+                call()
+            message = str(caught.exception)
+            self.assertIn("failed: HTTP {} — ".format(code), message)
+            self.assertIn(detail, message)
+
+    def test_get_still_returns_the_envelope_data(self):
+        self.assertEqual(self.api.get("/api/session/ses_api")["id"], "ses_api")
+        self.assertEqual(self.api.get("/api/session/active"), {})
+
+    def test_timeout_argument_defaults_and_clamps(self):
+        argument = self.server._timeout_argument
+        self.assertEqual(argument({}), 120)
+        self.assertEqual(argument({"timeout_seconds": 45}), 45)
+        self.assertEqual(argument({"timeout_seconds": 5000}), 600)
+        self.assertEqual(argument({"timeout_seconds": -3}), 1)
+        self.assertEqual(argument({"timeout_seconds": 0}), 120)
+        self.assertEqual(argument({"timeout_seconds": "later"}), 120)
 
 
 if __name__ == "__main__":

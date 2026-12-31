@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""OpenCode sessions MCP stdio server (read-only telemetry).
+"""OpenCode sessions MCP stdio server (session telemetry plus compaction).
 
-Exposes three tools so an orchestrator (for example the issue pipeline) can
-decide whether to reuse an existing subagent session or start a fresh one:
+Exposes four tools so an orchestrator (for example the issue pipeline) can
+decide whether to reuse an existing subagent session, start a fresh one, or
+compact one that is still worth keeping:
 
   status  one session: context fill, last-step tokens/cost, cumulative usage
   list    filtered sessions with the same metrics
   find    filtered candidates for rediscovery (requires at least one filter)
+  compact trigger a compaction, wait for its end, estimate the new fill
 
-No thresholds and no reuse verdicts live here: the tools report data only.
-The caller owns the policy.
+`status`, `list` and `find` only read. `compact` is the one mutating tool: it
+POSTs to the session's compaction endpoint and refuses busy sessions. No
+thresholds and no reuse verdicts live here: the tools report data only. The
+caller owns the policy.
 
 Transport: newline-delimited JSON-RPC over stdin/stdout (stdio), MCP version
 2024-11-05, zero external dependencies (Python 3 stdlib only). The server
@@ -22,13 +26,14 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "sessions"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 
 DEFAULT_SERVICE_FILE = os.path.expanduser("~/.local/state/opencode/service.json")
 HTTP_TIMEOUT = 15
@@ -37,6 +42,13 @@ DEFAULT_LIMIT = 10
 MAX_LIMIT = 50
 SESSION_FETCH_LIMIT = 200
 RECENT_MESSAGES = 5
+
+COMPACT_DEFAULT_TIMEOUT = 120
+COMPACT_MAX_TIMEOUT = 600
+COMPACT_POLL_SECONDS = 1.0
+COMPACT_POLL_MESSAGES = 50
+FIRST_STEP_MESSAGES = 10
+HISTORY_MESSAGES = 200  # the message endpoint rejects a limit above 200
 
 STATUS_TOOL = {
     "name": "status",
@@ -126,37 +138,85 @@ FIND_TOOL = {
     },
 }
 
+COMPACT_TOOL = {
+    "name": "compact",
+    "description": (
+        "Compact an OpenCode session and block until the compaction is over. "
+        "This is the server's only mutating tool: it triggers a real "
+        "compaction. It refuses a busy session (status 'busy', nothing is "
+        "sent) and an unknown one ('not_found'). Returns the outcome "
+        "(completed | failed | timeout | busy | not_found), before (the "
+        "context fill of the latest finished assistant step, the same "
+        "numbers as the status tool), compaction (message id, state, "
+        "seconds, tokens and cost of the summarizing call, error) and after: "
+        "a labelled ESTIMATE of the next context fill, derived from the "
+        "session's first prompt size, the summary length and the tokens of "
+        "the kept last turn (inputs reported). After a completed compaction "
+        "the status tool keeps reporting the stale pre-compaction fill until "
+        "the session's next assistant step (status_stale_until_next_step). "
+        "In Code Mode: tools.sessions.compact."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "session_id": {
+                "type": "string",
+                "description": "Session ID, e.g. ses_...",
+            },
+            "timeout_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": COMPACT_MAX_TIMEOUT,
+                "default": COMPACT_DEFAULT_TIMEOUT,
+                "description": (
+                    "How long to wait for the compaction to end; an idle "
+                    "session needs a few seconds."
+                ),
+            },
+        },
+        "required": ["session_id"],
+    },
+}
+
 
 class NotFound(Exception):
     """The OpenCode API returned 404 for a requested resource."""
 
 
 class Api:
-    """Minimal authenticated JSON GET client for the local OpenCode server."""
+    """Minimal authenticated JSON client for the local OpenCode server."""
 
     def __init__(self, base_url, password):
         self.base_url = base_url
         self.password = password
 
-    def get(self, path):
+    def _request(self, method, path, payload=None):
         headers = {"Accept": "application/json"}
         if self.password:
             token = base64.b64encode(
                 ("opencode:{}".format(self.password)).encode("utf-8")
             ).decode("ascii")
             headers["Authorization"] = "Basic {}".format(token)
-        request = urllib.request.Request(self.base_url + path, headers=headers)
+        data = None
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self.base_url + path, data=data, headers=headers, method=method
+        )
         try:
             with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                raise NotFound(path)
             detail = ""
             try:
                 detail = exc.read().decode("utf-8", "replace")[:300]
             except Exception:  # noqa: BLE001 - best-effort error detail
                 pass
+            finally:
+                exc.close()
+            if exc.code == 404:
+                raise NotFound(path)
             raise RuntimeError(
                 "OpenCode API {} failed: HTTP {}{}".format(
                     path, exc.code, " — " + detail if detail else ""
@@ -177,6 +237,13 @@ class Api:
         if isinstance(payload, dict) and "data" in payload:
             return payload["data"]
         return payload
+
+    def get(self, path):
+        return self._request("GET", path)
+
+    def post(self, path, payload):
+        """POST a JSON payload; same envelope and error mapping as `get`."""
+        return self._request("POST", path, payload)
 
 
 def service_config():
@@ -308,26 +375,37 @@ def fetch_session(api, session_id):
     return data if isinstance(data, dict) else None
 
 
-def latest_step(api, session_id):
-    """Latest finished assistant step (the one carrying token usage)."""
-    path = "/api/session/{}/message?limit={}&order=desc".format(
-        urllib.parse.quote(session_id, safe=""), RECENT_MESSAGES
+def fetch_messages(api, session_id, limit, order):
+    """Window of a session's messages, newest or oldest first; [] if none."""
+    path = "/api/session/{}/message?limit={}&order={}".format(
+        urllib.parse.quote(session_id, safe=""), limit, order
     )
     try:
         messages = api.get(path)
     except NotFound:
-        return None
+        return []
     if isinstance(messages, dict):
         messages = messages.get("messages") or messages.get("items") or []
-    if not isinstance(messages, list):
-        return None
-    for message in messages:
-        if (
-            isinstance(message, dict)
-            and message.get("type") == "assistant"
-            and isinstance(message.get("tokens"), dict)
-        ):
-            return message
+    return messages if isinstance(messages, list) else []
+
+
+def _step(message):
+    """The message when it is an assistant step that carries token usage."""
+    if (
+        isinstance(message, dict)
+        and message.get("type") == "assistant"
+        and isinstance(message.get("tokens"), dict)
+    ):
+        return message
+    return None
+
+
+def latest_step(api, session_id):
+    """Latest finished assistant step (the one carrying token usage)."""
+    for message in fetch_messages(api, session_id, RECENT_MESSAGES, "desc"):
+        step = _step(message)
+        if step is not None:
+            return step
     return None
 
 
@@ -336,6 +414,29 @@ def _int(value):
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _prompt_tokens(tokens):
+    """Prompt size of a step: input + cache.read + cache.write."""
+    cache = tokens.get("cache")
+    if not isinstance(cache, dict):
+        cache = {}
+    return _int(tokens.get("input")) + _int(cache.get("read")) + _int(cache.get("write"))
+
+
+def _context_tokens(tokens):
+    """Context of a step: its prompt plus what the model produced."""
+    return _prompt_tokens(tokens) + _int(tokens.get("output"))
+
+
+def _fill(used, limit):
+    """Context-fill block: tokens against the model window."""
+    return {
+        "tokens": used,
+        "limit": limit,
+        "percent": round(used * 100.0 / limit, 1) if limit else None,
+        "headroom": max(limit - used, 0) if limit else None,
+    }
 
 
 def build_status(session, active, limits, step):
@@ -350,9 +451,7 @@ def build_status(session, active, limits, step):
     reasoning = _int(tokens.get("reasoning"))
     prompt_tokens = tokens_in + cache_read + cache_write
     used = prompt_tokens + output
-    limit = lookup_limit(limits, model)
-    percent = round(used * 100.0 / limit, 1) if limit else None
-    headroom = max(limit - used, 0) if limit else None
+    fill = _fill(used, lookup_limit(limits, model))
 
     cumulative_tokens = session.get("tokens")
     if not isinstance(cumulative_tokens, dict):
@@ -386,13 +485,7 @@ def build_status(session, active, limits, step):
         "state": "active" if session_id in active else "idle",
         "outcome": session.get("outcome"),
         "updated_ms": (session.get("time") or {}).get("updated"),
-        "context": {
-            "tokens": used,
-            "prompt_tokens": prompt_tokens,
-            "limit": limit,
-            "percent": percent,
-            "headroom": headroom,
-        },
+        "context": dict(fill, prompt_tokens=prompt_tokens),
         "last_step": last_step,
         "cumulative": {
             "cost": session.get("cost"),
@@ -502,6 +595,187 @@ def run_find(args):
 
 
 # --------------------------------------------------------------------------
+# compaction
+# --------------------------------------------------------------------------
+
+
+def compaction_message(api, session_id, message_id):
+    """The stored compaction message with the ack id; None until it exists.
+
+    The id is what links the POST ack to the stored message. A session may
+    hold older compaction messages from earlier runs — only the ack id counts.
+    """
+    for message in fetch_messages(api, session_id, COMPACT_POLL_MESSAGES, "desc"):
+        if (
+            isinstance(message, dict)
+            and message.get("type") == "compaction"
+            and message.get("id") == message_id
+        ):
+            return message
+    return None
+
+
+def await_compaction(api, session_id, message_id, started, timeout):
+    """Poll until the compaction ends: (message, outcome).
+
+    The first poll is immediate, then one every COMPACT_POLL_SECONDS. The
+    outcome is the message's own `completed` or `failed`, or `timeout` — then
+    `message` is what was last seen (possibly None: nothing appeared yet).
+    """
+    deadline = started + timeout
+    while True:
+        message = compaction_message(api, session_id, message_id)
+        state = message.get("status") if message is not None else None
+        if state in ("completed", "failed"):
+            return message, state
+        now = time.monotonic()
+        if now >= deadline:
+            return message, "timeout"
+        time.sleep(min(COMPACT_POLL_SECONDS, deadline - now))
+
+
+def build_compaction(message_id, message, seconds):
+    """What was last seen of the compaction message; None until it exists."""
+    if message is None:
+        return None
+    tokens = message.get("tokens")
+    usage = None
+    if isinstance(tokens, dict):
+        cache = tokens.get("cache")
+        usage = {
+            "input": _int(tokens.get("input")),
+            "cache_read": _int(cache.get("read") if isinstance(cache, dict) else None),
+            "output": _int(tokens.get("output")),
+        }
+    return {
+        "id": message_id,
+        "state": message.get("status") or "unknown",
+        "seconds": round(seconds, 2),
+        "tokens": usage,
+        "cost": message.get("cost"),
+        "error": message.get("error"),
+    }
+
+
+def first_prompt_tokens(api, session_id):
+    """Prompt size of the session's first assistant step; None without one."""
+    for message in fetch_messages(api, session_id, FIRST_STEP_MESSAGES, "asc"):
+        step = _step(message)
+        if step is not None:
+            return _prompt_tokens(step["tokens"])
+    return None
+
+
+def context_before_keep(api, session_id, keep_id):
+    """Context of the latest assistant step older than message `keep_id`.
+
+    None when the id is unknown or no such step is in the window (the
+    newest HISTORY_MESSAGES — more the API does not hand out).
+    """
+    if not keep_id:
+        return None
+    messages = fetch_messages(api, session_id, HISTORY_MESSAGES, "desc")
+    position = None
+    for index, message in enumerate(messages):
+        if isinstance(message, dict) and message.get("id") == keep_id:
+            position = index
+            break
+    if position is None:
+        return None
+    for message in messages[position + 1:]:
+        step = _step(message)
+        if step is not None:
+            return _context_tokens(step["tokens"])
+    return None
+
+
+def estimate_after(api, session_id, before, message, limit):
+    """Labelled estimate of the next context fill after a completed compaction.
+
+        next context ~ first prompt tokens + summary tokens
+                       + (context of the latest step
+                          - context of the step before the kept exchange)
+
+    The compaction keeps the last user/assistant exchange, i.e. everything
+    newer than the message named by `metadata.keepID`, and summarizes the
+    rest. Without a usable keepID nothing counts as freed (conservative).
+    """
+    if before is None:
+        return None
+    base = first_prompt_tokens(api, session_id)
+    if base is None:
+        return None
+    tokens = message.get("tokens")
+    summary = _int(tokens.get("output")) if isinstance(tokens, dict) else 0
+    metadata = message.get("metadata")
+    keep_id = metadata.get("keepID") if isinstance(metadata, dict) else None
+    previous = context_before_keep(api, session_id, keep_id)
+    if previous is None:
+        previous = base
+    kept = max(before["tokens"] - previous, 0)
+    fill = _fill(base + summary + kept, limit)
+    fill["estimated"] = True
+    fill["inputs"] = {
+        "first_prompt_tokens": base,
+        "summary_tokens": summary,
+        "kept_turn_tokens": kept,
+    }
+    return fill
+
+
+def _timeout_argument(args):
+    try:
+        seconds = int(args.get("timeout_seconds") or COMPACT_DEFAULT_TIMEOUT)
+    except (TypeError, ValueError):
+        seconds = COMPACT_DEFAULT_TIMEOUT
+    return max(1, min(COMPACT_MAX_TIMEOUT, seconds))
+
+
+def _compact_result(session_id, status, found, before=None, compaction=None, after=None):
+    return {
+        "found": found,
+        "session_id": session_id,
+        "status": status,
+        "before": before,
+        "compaction": compaction,
+        "after": after,
+        "status_stale_until_next_step": status == "completed",
+    }
+
+
+def run_compact(args):
+    session_id = str(args.get("session_id") or "").strip()
+    if not session_id:
+        raise ValueError("Missing required argument 'session_id'.")
+    timeout = _timeout_argument(args)
+    api = api_client()
+    session = fetch_session(api, session_id)
+    if session is None:
+        return _compact_result(session_id, "not_found", False)
+    active = fetch_active(api)
+    if session_id in active:
+        # The server would queue the compaction behind the running turn and
+        # acknowledge it like an immediate one — nothing in the response says so.
+        return _compact_result(session_id, "busy", True)
+    step = latest_step(api, session_id)
+    context = build_status(session, active, model_limits(api), step)["context"]
+    limit = context["limit"]
+    before = _fill(context["tokens"], limit) if step is not None else None
+
+    started = time.monotonic()
+    ack = api.post("/api/session/{}/compact".format(urllib.parse.quote(session_id, safe="")), {})
+    message_id = ack.get("id") if isinstance(ack, dict) else None
+    if not message_id:
+        raise RuntimeError("compaction of {} returned no message id".format(session_id))
+    message, outcome = await_compaction(api, session_id, message_id, started, timeout)
+    compaction = build_compaction(message_id, message, time.monotonic() - started)
+    after = None
+    if outcome == "completed":
+        after = estimate_after(api, session_id, before, message, limit)
+    return _compact_result(session_id, outcome, True, before, compaction, after)
+
+
+# --------------------------------------------------------------------------
 # MCP plumbing
 # --------------------------------------------------------------------------
 
@@ -534,13 +808,13 @@ def handle_initialize(msg_id, params):
 
 
 def handle_tools_list(msg_id, params):
-    result(msg_id, {"tools": [STATUS_TOOL, LIST_TOOL, FIND_TOOL]})
+    result(msg_id, {"tools": [STATUS_TOOL, LIST_TOOL, FIND_TOOL, COMPACT_TOOL]})
 
 
 def handle_tools_call(msg_id, params):
     name = params.get("name")
     args = params.get("arguments") or {}
-    handlers = {"status": run_status, "list": run_list, "find": run_find}
+    handlers = {"status": run_status, "list": run_list, "find": run_find, "compact": run_compact}
     if name not in handlers:
         error(msg_id, -32601, "Unknown tool: {}".format(name))
         return
