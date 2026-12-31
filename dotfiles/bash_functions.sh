@@ -87,3 +87,4 @@ alias git-acp='git add . && git commit -mACP && git push'
 
 # === new issue ===
 alias vti='vim /tmp/issue.md'
+export EDITOR=vim
