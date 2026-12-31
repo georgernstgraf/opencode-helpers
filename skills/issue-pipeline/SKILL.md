@@ -96,7 +96,11 @@ run `compact` on request — thresholds and verdicts stay here):**
   Otherwise start fresh with the role's full brief and record the new ID.
   Fresh as well: a compaction that ended `failed` or `timeout`, and one that
   ended `completed` with `after: null` (no estimate). `busy` and `not_found`
-  reach no decision — both are the third dispatch path below.
+  reach no decision; neither do `after` with `percent: null` (the model's
+  context limit is unknown), a tool error from `sessions.compact`, and
+  `compact` missing from the tool catalog (an older `sessions` MCP process)
+  — all of them take the third dispatch path below: a fresh session with the
+  full brief.
 - **Stale after a compaction:** right after `compact`, `sessions.status` keeps
   reporting the pre-compaction fill until the session's next assistant step.
   Do not re-read `status` right after `compact` to judge the result — decide
@@ -121,13 +125,14 @@ run `compact` on request — thresholds and verdicts stay here):**
 - Before dispatching a role: load its ID from `$STATE show $TARGET`; if an ID
   exists, check it with `sessions.status`. Three paths: (1) within the role's
   limit and `state` is `idle` → continue it with
-  `subagent(sessionID=..., agent=...)`; an over-limit, idle session goes the
-  same way when the cost guard below forbids a rotation. (2) Over the limit,
-  `state` is `idle`, the table's over-limit column offers compaction, and the
-  cost guard allows a rotation → `sessions.compact`, then decide. (3)
-  Everything else (a never-reused boundary, a dead session, a session that is
-  not idle, a refused or failed compaction) → dispatch fresh with the role's
-  full brief and record the returned session ID immediately with
+  `subagent(sessionID=..., agent=...)`; likewise an over-limit, idle session
+  **whose row offers compaction** when the cost guard below forbids a
+  rotation. (2) Over the limit, `state` is `idle`, the table's over-limit
+  column offers compaction, and the cost guard allows a rotation →
+  `sessions.compact`, then decide. (3) Everything else (a never-reused
+  boundary, a dead session, a session that is not idle, a refused or failed
+  compaction) → dispatch fresh with the role's full brief and record the
+  returned session ID immediately with
   `$STATE session $TARGET --role ... --id ...`.
 - Missing ID after a resume: `sessions.find` with the role's agent, the
   repository directory and `#<N>` in `title_contains` (dispatch descriptions

@@ -293,6 +293,18 @@ class SessionReusePolicyTest(unittest.TestCase):
         ):
             self.assertIn(needle, decide, needle)
 
+    def test_then_decide_names_the_outcomes_that_reach_no_decision(self):
+        decide = bullet(self.skill, "- **Then decide**")
+        missing = [
+            needle for needle in (
+                "`after` with `percent: null`",
+                "a tool error from `sessions.compact`",
+                "`compact` missing from the tool catalog",
+                "a fresh session with the full brief",
+            ) if needle not in decide
+        ]
+        self.assertEqual(missing, [], "Then decide leaves an outcome unnamed")
+
     def test_status_is_stale_right_after_a_compaction(self):
         stale = bullet(self.skill, "- **Stale after a compaction:**")
         for needle in (
@@ -358,6 +370,13 @@ class SessionReusePolicyTest(unittest.TestCase):
         self.assertIn(
             "the table's over-limit column offers compaction, and the cost "
             "guard allows a rotation → `sessions.compact`, then decide",
+            dispatch)
+
+    def test_dispatch_path_one_is_limited_to_compacting_rows(self):
+        dispatch = bullet(self.skill, "- Before dispatching a role:")
+        self.assertIn(
+            "an over-limit, idle session **whose row offers compaction** when "
+            "the cost guard below forbids a rotation",
             dispatch)
 
     def test_pointer_hands_the_mcp_fields_to_session_context(self):
