@@ -353,6 +353,13 @@ class SessionReusePolicyTest(unittest.TestCase):
         ):
             self.assertIn(needle, dispatch, needle)
 
+    def test_dispatch_path_two_names_the_cost_guard(self):
+        dispatch = bullet(self.skill, "- Before dispatching a role:")
+        self.assertIn(
+            "the table's over-limit column offers compaction, and the cost "
+            "guard allows a rotation → `sessions.compact`, then decide",
+            dispatch)
+
     def test_pointer_hands_the_mcp_fields_to_session_context(self):
         pointers = between(self.skill, "## Pointers", "## Done when")
         for needle in (

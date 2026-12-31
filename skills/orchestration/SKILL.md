@@ -55,7 +55,7 @@ sub-issues touch disjoint file sets. Delegation is a three-phase routine:
 **Session reuse limit.** Reuse an existing sub-agent session only up to a
 context fill of 30 %; over 30 %, compact first, then decide. Before any
 follow-up or continuation, check `sessions.status` (`context.percent`); reuse
-only when the session is idle and `context.percent <= 30`. Over 30 %,
+only when the session is idle and `context.percent <= 30`. Above that,
 `sessions.compact` returns `after.percent`, an estimate of the post-compaction
 fill — continue the session with pointers to the spec/state files when
 `after.percent` is `<= 30`, otherwise dispatch a fresh sub-agent with the full

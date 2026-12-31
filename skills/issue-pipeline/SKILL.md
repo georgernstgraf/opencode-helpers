@@ -121,12 +121,13 @@ run `compact` on request — thresholds and verdicts stay here):**
 - Before dispatching a role: load its ID from `$STATE show $TARGET`; if an ID
   exists, check it with `sessions.status`. Three paths: (1) within the role's
   limit and `state` is `idle` → continue it with
-  `subagent(sessionID=..., agent=...)`. (2) Over the limit, `state` is
-  `idle`, and the table's over-limit column offers compaction →
-  `sessions.compact`, then decide. (3) Everything else (a never-reused
-  boundary, a dead session, a session that is not idle, a refused or failed
-  compaction) → dispatch fresh with the role's full brief and record the
-  returned session ID immediately with
+  `subagent(sessionID=..., agent=...)`; an over-limit, idle session goes the
+  same way when the cost guard below forbids a rotation. (2) Over the limit,
+  `state` is `idle`, the table's over-limit column offers compaction, and the
+  cost guard allows a rotation → `sessions.compact`, then decide. (3)
+  Everything else (a never-reused boundary, a dead session, a session that is
+  not idle, a refused or failed compaction) → dispatch fresh with the role's
+  full brief and record the returned session ID immediately with
   `$STATE session $TARGET --role ... --id ...`.
 - Missing ID after a resume: `sessions.find` with the role's agent, the
   repository directory and `#<N>` in `title_contains` (dispatch descriptions
