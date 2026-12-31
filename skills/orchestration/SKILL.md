@@ -55,8 +55,12 @@ sub-issues touch disjoint file sets. Delegation is a three-phase routine:
 **Session reuse limit.** Never reuse or continue an existing sub-agent session
 whose context fill is above 30 %. Before any follow-up or continuation, check
 `sessions.status` (`context.percent`); reuse only when the session is idle and
-`context.percent <= 30`, otherwise dispatch a fresh sub-agent with the full
-brief and pointers to the spec/state files. Same limit as `issue-pipeline`.
+`context.percent <= 30`. Over 30 %, compact first: `sessions.compact` returns
+`after.percent`, an estimate of the post-compaction fill — continue the
+session with pointers to the spec/state files when `after.percent` is
+`<= 30`, otherwise dispatch a fresh sub-agent with the full brief and pointers
+to the spec/state files. Same limit and same compaction rule as
+`issue-pipeline`.
 
 **Work-order medium.** A unit larger than one file gets a spec file at
 `/tmp/opencode-<username>/specs/<issue>-<wave>.md`, one per unit and wave, written by

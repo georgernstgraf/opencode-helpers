@@ -1,6 +1,6 @@
 """Guards the issue pipeline (`/issue <N>` → `issue-pipeline` skill).
 
-Four things are pinned here, all host-independent:
+Five things are pinned here, all host-independent:
 
 1. The loop cap lives in a script, not in the model's memory. `pipeline-state.py`
    must escalate at the fifth contested verdict, leave a loop only on an
@@ -13,6 +13,10 @@ Four things are pinned here, all host-independent:
    every agent file pins its model explicitly — an unpinned sub-agent would
    silently follow the newest catalog model.
 4. The model table in the skill and the agent files never drift apart.
+5. The session reuse policy (#185): a session over its limit is compacted
+   first and the orchestrator decides on the estimated post-compaction fill
+   (`after.percent`); three boundaries stay fresh on purpose. `orchestration`
+   carries the same compaction rule in front of its fresh dispatch.
 """
 
 import importlib.util
@@ -30,6 +34,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills" / "issue-pipeline" / "scripts" / "pipeline-state.py"
 SKILL = ROOT / "skills" / "issue-pipeline" / "SKILL.md"
+ORCHESTRATION = ROOT / "skills" / "orchestration" / "SKILL.md"
 AGENTS = ROOT / "agents"
 
 PLANNER = "issue-planner"
@@ -38,6 +43,31 @@ WORKER = "issue-worker"
 
 MODEL = re.compile(r"^[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*(#[a-z]+)?$")
 FIELD = r"^\s*{field}\s*:\s*(.+?)\s*$"
+LIMIT = re.compile(r"(<=|<)\s*(\d+)")
+
+# The session reuse table of the skill: one row per role, in this order, and
+# the rows whose over-limit cell compacts instead of starting fresh (#185).
+ROLES = (
+    "Planner (existing session)",
+    "Worker at phase-3 start",
+    "Worker (later rounds)",
+    "Reviewer A (Frage-Sieb)",
+    "Reviewer A (plan-review loop)",
+    "Reviewer B (start)",
+    "Reviewer B (later rounds)",
+)
+COMPACT_THEN_DECIDE = (
+    "Planner (existing session)",
+    "Worker at phase-3 start",
+    "Worker (later rounds)",
+    "Reviewer A (plan-review loop)",
+    "Reviewer B (later rounds)",
+)
+# Rows that never compact: what their reuse cell must keep saying.
+DELIBERATE = {
+    "Reviewer A (Frage-Sieb)": "never reused",
+    "Reviewer B (start)": "otherwise a fresh session B",
+}
 
 
 def frontmatter(text):
@@ -50,6 +80,46 @@ def frontmatter(text):
 def field(text, name):
     match = re.search(FIELD.format(field=name), text, re.MULTILINE)
     return match.group(1).strip().strip('"\'') if match else None
+
+
+def flat(text):
+    """The text with every run of whitespace collapsed — a needle that crosses
+    a line wrap of the skill is matched against this."""
+    return " ".join(text.split())
+
+
+def between(text, start, end):
+    """`text` from the first `start` up to the first `end` after it."""
+    begin = text.index(start)
+    return text[begin : text.index(end, begin)]
+
+
+def bullet(text, label):
+    """One top-level bullet — from `label` to the next bullet, heading or
+    blank line — whitespace-collapsed."""
+    begin = text.index(label)
+    ends = [
+        cut
+        for cut in (
+            text.find("\n- ", begin),
+            text.find("\n#", begin),
+            text.find("\n\n", begin),
+        )
+        if cut >= 0
+    ]
+    return flat(text[begin : min(ends)])
+
+
+def reuse_table(text):
+    """The rows of the skill's session reuse table, header and separator
+    included: one list of stripped cells per row."""
+    rows = []
+    for line in text[text.index("**Session reuse limits") :].splitlines():
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip("|").split("|")])
+        elif rows:
+            break
+    return rows
 
 
 def run(*args):
@@ -145,6 +215,190 @@ class ReviewerHygieneTest(unittest.TestCase):
         self.assertIn("The skill owns", flat)
         self.assertNotIn("Frage-Sieb", flat)
         self.assertNotIn("per level", flat)
+
+
+class SessionReusePolicyTest(unittest.TestCase):
+    """#185: a session over its reuse limit is compacted first and the
+    orchestrator decides on the estimated post-compaction fill instead of
+    starting fresh — three boundaries stay fresh on purpose."""
+
+    def setUp(self):
+        self.skill = SKILL.read_text(encoding="utf-8")
+        self.rows = {row[0]: row[1:] for row in reuse_table(self.skill)[2:]}
+
+    def test_intro_compacts_an_over_limit_session_before_replacing_it(self):
+        intro = between(self.skill, "Default split:", "**Session reuse limits")
+        for needle in ("A session over its reuse limit is compacted first",
+                       "only three boundaries start fresh on purpose"):
+            self.assertIn(needle, flat(intro), needle)
+
+    def test_table_has_an_over_limit_column_with_seven_rows(self):
+        self.assertEqual(reuse_table(self.skill)[0],
+                         ["Role", "Reuse only while", "Over the limit"])
+        self.assertEqual(tuple(self.rows), ROLES)
+
+    def test_over_limit_cells_compact_then_decide_on_the_same_limit(self):
+        for role in COMPACT_THEN_DECIDE:
+            with self.subTest(role=role):
+                reuse, over = self.rows[role]
+                self.assertIn("then decide on `after.percent", over)
+                self.assertEqual(LIMIT.search(over).groups(),
+                                 LIMIT.search(reuse).groups(), over)
+        # The new column moved no threshold.
+        numbers = {number for cells in self.rows.values() for cell in cells
+                   for number in re.findall(r"\d+", cell)}
+        self.assertEqual(numbers, {"30", "15"}, numbers)
+
+    def test_three_boundaries_stay_fresh_on_purpose(self):
+        for role, reused in DELIBERATE.items():
+            with self.subTest(role=role):
+                reuse, over = self.rows[role]
+                self.assertIn(reused, reuse)
+                self.assertIn("no compaction", over)
+                self.assertIn("deliberate", over)
+                self.assertNotIn("after.percent", over)
+        fresh = bullet(self.skill, "- **Deliberately fresh")
+        for needle in (
+            "Frage-Sieb → plan review",
+            "dropped answers",
+            "plan-review deliberations, not even in summarized form",
+            "A dead or lost session: there is nothing to compact",
+            "role's full brief",
+        ):
+            self.assertIn(needle, fresh, needle)
+        phase2 = between(self.skill, "## Phase 2", "## Phase 3")
+        self.assertIn("never continue the Frage-Sieb session", phase2)
+
+    def test_then_decide_covers_every_outcome_of_the_compaction(self):
+        decide = bullet(self.skill, "- **Then decide**")
+        for needle in (
+            "(Code Mode `tools.sessions.compact`) returns `after`, an",
+            "**estimate** of the post-compaction fill",
+            "Does `after.percent` satisfy the role's limit?",
+            "Continue the same session (same ID) with the round's brief",
+            "Otherwise start fresh with the role's full brief and record the "
+            "new ID",
+            "ended `failed` or `timeout`",
+            "ended `completed` with `after: null`",
+            "`busy` and `not_found`",
+            "third dispatch path",
+        ):
+            self.assertIn(needle, decide, needle)
+
+    def test_status_is_stale_right_after_a_compaction(self):
+        stale = bullet(self.skill, "- **Stale after a compaction:**")
+        for needle in (
+            "`sessions.status` keeps reporting the pre-compaction fill",
+            "until the session's next assistant step",
+            "Do not re-read `status` right after `compact`",
+            "decide on `after`",
+            "regular `sessions.status` check at the next boundary confirm",
+        ):
+            self.assertIn(needle, stale, needle)
+
+    def test_cost_guard_counts_the_compaction(self):
+        guard = bullet(self.skill, "- **Cost guard for rotation:**")
+        for needle in (
+            "rotate only at a phase or round boundary, never mid-step",
+            "a fresh session re-pays onboarding input and thinking tokens",
+            "A compaction is not free either",
+            "summarising pass over the whole context",
+            "keeps the last exchange, frees little right after a long turn",
+            "the `after` estimate shows that before anything is committed to",
+        ):
+            self.assertIn(needle, guard, needle)
+
+    def test_mcp_bullet_separates_the_action_from_the_policy(self):
+        mcp = bullet(self.skill, "- Read the numbers with the `sessions` MCP:")
+        for needle in (
+            "reports data **and** performs one action",
+            "`sessions.compact` applies no threshold "
+            "and gives no reuse verdict",
+            "the comparison stays in this skill",
+            "**no verdict** — compare `context.percent` yourself",
+        ):
+            self.assertIn(needle, mcp, needle)
+
+    def test_dispatch_names_three_paths_and_keeps_the_recording(self):
+        dispatch = bullet(self.skill, "- Before dispatching a role:")
+        for path in (
+            "(1) within the role's limit and `state` is `idle`",
+            "(2) Over the limit, `state` is `idle`",
+            "(3) Everything else (a never-reused boundary, a dead session, "
+            "a session that is not idle, a refused or failed compaction)",
+        ):
+            self.assertIn(path, dispatch, path)
+        self.assertLess(dispatch.index("(1)"), dispatch.index("(2)"))
+        self.assertLess(dispatch.index("(2)"), dispatch.index("(3)"))
+        for needle in (
+            "`subagent(sessionID=..., agent=...)`",
+            "`sessions.compact`, then decide",
+            "dispatch fresh with the role's full brief",
+            "$STATE session $TARGET --role ... --id ...",
+        ):
+            self.assertIn(needle, dispatch, needle)
+
+    def test_pointer_hands_the_mcp_fields_to_session_context(self):
+        pointers = between(self.skill, "## Pointers", "## Done when")
+        for needle in (
+            "`session-context` owns the `sessions` MCP tools",
+            "(`status`, `list`, `find`, `compact`)",
+            "the reuse policy lives in this skill",
+        ):
+            self.assertIn(needle, flat(pointers), needle)
+
+    def test_phase_one_does_not_compact_the_sieve(self):
+        phase1 = between(self.skill, "## Phase 1", "## Phase 2")
+        sieve = bullet(phase1, "- **Question sieve")
+        self.assertIn("the sieve session is deliberately not compacted either",
+                      sieve)
+        self.assertNotIn("sessions.compact", sieve)
+
+    def test_phase_two_starts_fresh_and_compacts_only_inside_the_loop(self):
+        phase2 = flat(between(self.skill, "## Phase 2", "## Phase 3"))
+        for needle in (
+            "Start a **fresh reviewer session** — never continue the "
+            "Frage-Sieb session —",
+            "reuse it per the reuse table (over the limit: compact first, "
+            "then decide)",
+            "fall back to a fresh session with the full brief",
+        ):
+            self.assertIn(needle, phase2, needle)
+
+    def test_phase_three_compacts_the_planner_session_first(self):
+        phase3 = flat(between(self.skill, "## Phase 3", "## Phase 4"))
+        for needle in (
+            "otherwise compact the planner session first (`sessions.compact`)",
+            "`after.percent` is `< 15 %`; otherwise start a fresh worker "
+            "session",
+        ):
+            self.assertIn(needle, phase3, needle)
+
+    def test_phase_four_keeps_a_fresh_session_b(self):
+        phase4 = flat(between(self.skill, "## Phase 4", "## Phase 5"))
+        self.assertIn("otherwise start a FRESH session B", phase4)
+        self.assertIn("a compacted A is not an option", phase4)
+        self.assertNotIn("sessions.compact", phase4)
+
+
+class OrchestrationCompactionTest(unittest.TestCase):
+    """`orchestration` repeats the reuse limit — and since #185 the compaction
+    in front of every fresh dispatch."""
+
+    def test_over_limit_sub_agent_is_compacted_before_a_fresh_dispatch(self):
+        text = flat(ORCHESTRATION.read_text(encoding="utf-8"))
+        limit = between(
+            text, "**Session reuse limit.**", "**Work-order medium.**")
+        for needle in (
+            "`sessions.compact` returns `after.percent`, an estimate of the "
+            "post-compaction fill",
+            "when `after.percent` is `<= 30`",
+            "Same limit and same compaction rule as `issue-pipeline`",
+        ):
+            self.assertIn(needle, limit, needle)
+        self.assertEqual(text.count("fresh sub-agent"), 1)
+        self.assertLess(limit.index("`sessions.compact`"),
+                        limit.index("otherwise dispatch a fresh sub-agent"))
 
 
 class TriageHandoffTest(unittest.TestCase):

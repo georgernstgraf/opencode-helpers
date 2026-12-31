@@ -60,9 +60,12 @@ $STATE show $TARGET   # prints the sessions map
 ```
 
 Default split: the planner and the worker keep one session across rounds —
-their context compounds. The reviewer starts a fresh session for the
-Frage-Sieb (phase 1), recorded as `reviewer_a`, and does **not** carry it into
-the plan-review loop: phase 2 always starts a fresh reviewer session
+their context compounds. A session over its reuse limit is compacted first,
+not replaced at once: it is kept when the estimated post-compaction fill
+satisfies the limit, and only three boundaries start fresh on purpose (table
+and rules below). The reviewer starts a fresh session for the Frage-Sieb
+(phase 1), recorded as `reviewer_a`, and does **not** carry it into the
+plan-review loop: phase 2 always starts a fresh reviewer session
 (replacing `reviewer_a`), so the plan review does not pay for the sieve's
 context. Within the plan-review loop the session is reused; **session B** is
 fresh for the code-review loop (see the Reviewer-B rule below for its one
@@ -72,40 +75,72 @@ loop the reviewer remembers only its own objections — a delta brief
 re-verifies them against the current repository state (see
 `agents/issue-reviewer.md`, "Folgerunden").
 
-**Session reuse limits (the policy; the MCP `sessions` tools report data only):**
+**Session reuse limits (the policy; the MCP `sessions` tools report data and
+run `compact` on request — thresholds and verdicts stay here):**
 
-| Role | Reuse only while |
-| --- | --- |
-| Planner (existing session) | `context.percent <= 30` |
-| Worker at phase-3 start | Planner session if `context.percent < 15`; otherwise a fresh worker session |
-| Worker (later rounds) | `context.percent <= 30` |
-| Reviewer A (Frage-Sieb) | never reused — plan review always starts fresh |
-| Reviewer A (plan-review loop) | `context.percent <= 30` |
-| Reviewer B (code review) | Reviewer-A session if `context.percent < 15`; otherwise a fresh session B; later rounds `context.percent <= 30` |
+| Role | Reuse only while | Over the limit |
+| --- | --- | --- |
+| Planner (existing session) | `context.percent <= 30` | compact, then decide on `after.percent <= 30` |
+| Worker at phase-3 start | Planner session if `context.percent < 15` | compact the planner session, then decide on `after.percent < 15` |
+| Worker (later rounds) | `context.percent <= 30` | compact, then decide on `after.percent <= 30` |
+| Reviewer A (Frage-Sieb) | never reused — plan review always starts fresh | no compaction — deliberate |
+| Reviewer A (plan-review loop) | `context.percent <= 30` | compact, then decide on `after.percent <= 30` |
+| Reviewer B (start) | Reviewer-A session if `context.percent < 15`; otherwise a fresh session B | no compaction of A — deliberate |
+| Reviewer B (later rounds) | `context.percent <= 30` | compact, then decide on `after.percent <= 30` |
 
+- **Then decide** (every cell that says compact, then decide):
+  `sessions.compact` (Code Mode `tools.sessions.compact`) returns `after`, an
+  **estimate** of the post-compaction fill. Does `after.percent` satisfy the
+  role's limit? Continue the same session (same ID) with the round's brief.
+  Otherwise start fresh with the role's full brief and record the new ID.
+  Fresh as well: a compaction that ended `failed` or `timeout`, and one that
+  ended `completed` with `after: null` (no estimate). `busy` and `not_found`
+  reach no decision — both are the third dispatch path below.
+- **Stale after a compaction:** right after `compact`, `sessions.status` keeps
+  reporting the pre-compaction fill until the session's next assistant step.
+  Do not re-read `status` right after `compact` to judge the result — decide
+  on `after`, and let the regular `sessions.status` check at the next boundary
+  confirm.
+- **Deliberately fresh — no compaction, in three places.** Frage-Sieb → plan
+  review: a compacted sieve session would still carry the sieve's
+  classifications and dropped answers as its summary, and plan-review
+  independence lives in the context it does not share. Reviewer B starting
+  from reviewer A: B must not inherit A's plan-review deliberations, not even
+  in summarized form. A dead or lost session: there is nothing to compact.
+  Each of the three starts with the role's full brief.
 - Read the numbers with the `sessions` MCP: `sessions.status` for a known
   session ID (Code Mode `tools.sessions.status`), `sessions.list` /
   `sessions.find` to rediscover a session after a resume (`agent`,
-  `directory`, `title_contains`, `parent_id`, `exclude`). The MCP returns
-  `context.tokens`, `context.limit`, `context.percent`, `context.headroom`
-  plus cumulative cost/tokens and **no verdict** — compare `context.percent`
-  yourself.
-- Before dispatching a role: load its ID from `$STATE show $TARGET`. If an ID
-  exists, check it with `sessions.status`: reuse only when the rule above
-  allows it and `state` is `idle`; continue it with
-  `subagent(sessionID=..., agent=...)`. Otherwise dispatch fresh with the
-  role's full brief and record the returned session ID immediately with
+  `directory`, `title_contains`, `parent_id`, `exclude`). The server reports
+  data **and** performs one action: `sessions.compact` applies no threshold
+  and gives no reuse verdict — the comparison stays in this skill. The status
+  tools return `context.tokens`, `context.limit`, `context.percent`,
+  `context.headroom` plus cumulative cost/tokens and **no verdict** — compare
+  `context.percent` yourself.
+- Before dispatching a role: load its ID from `$STATE show $TARGET`; if an ID
+  exists, check it with `sessions.status`. Three paths: (1) within the role's
+  limit and `state` is `idle` → continue it with
+  `subagent(sessionID=..., agent=...)`. (2) Over the limit, `state` is
+  `idle`, and the table's over-limit column offers compaction →
+  `sessions.compact`, then decide. (3) Everything else (a never-reused
+  boundary, a dead session, a session that is not idle, a refused or failed
+  compaction) → dispatch fresh with the role's full brief and record the
+  returned session ID immediately with
   `$STATE session $TARGET --role ... --id ...`.
 - Missing ID after a resume: `sessions.find` with the role's agent, the
   repository directory and `#<N>` in `title_contains` (dispatch descriptions
   carry the issue number). Reuse the newest idle candidate that satisfies the
-  rule; otherwise start fresh.
+  reuse table — the over-limit column applies to it too; otherwise start
+  fresh.
 - **Cost guard for rotation:** rotate only at a phase or round boundary, never
   mid-step, and not when only a small remainder of the phase or round budget
   is left (for example the final review round before close) — a fresh session
-  re-pays onboarding input and thinking tokens. On rotation use the full brief
-  plus pointers to the plan file, verdict files and state, as in the phase
-  fallbacks below.
+  re-pays onboarding input and thinking tokens. A compaction is not free
+  either: it costs a summarising pass over the whole context and, because it
+  keeps the last exchange, frees little right after a long turn — the `after`
+  estimate shows that before anything is committed to. On rotation use the
+  full brief plus pointers to the plan file, verdict files and state, as in
+  the phase fallbacks below.
 - Dispatch descriptions standardize on the role and issue, e.g.
   `Plan Issue #<N>`, `Frage-Sieb Issue #<N>`, `Plan-Review Issue #<N>`,
   `Implement Issue #<N>`, `Code-Review Issue #<N>` so `title_contains` can
@@ -264,7 +299,8 @@ closures together with the plan.
   (source: …)"), overridable by typing a custom answer. Record the session as
   `reviewer_a` (`$STATE session $TARGET --role reviewer_a --id <ID>`), but
   keep it only for the sieve: phase 2 always starts a fresh reviewer session
-  so plan review does not carry the sieve's context.
+  so plan review does not carry the sieve's context — the sieve session is
+  deliberately not compacted either (see "Deliberately fresh" above).
 - **Question round (only when questions survive).** When the sieve leaves at
   least one `owner-decision` question, ask them all in one round (`question`
   tool) and append, as the last question of the same round, the ride-on
@@ -301,7 +337,8 @@ and record it as `reviewer_a` (replacing the sieve session). The brief
 carries only what the reviewer cannot look up: the issue number, the plan file
 path, the review mode Plan-Review and the plan anchors/claims to verify. If a
 plan-review session already exists from an earlier round, reuse it per the
-reuse table and continue with a delta brief. If the orchestrator session was
+reuse table (over the limit: compact first, then decide) and continue with a
+delta brief. If the orchestrator session was
 lost and resumed, try `sessions.find` for a reusable plan-review session
 before starting fresh. The reviewer reads the repository itself — verifying
 each superseded-ticket claim against the actual issue; a wrong claim is
@@ -355,10 +392,12 @@ the base commit of the diff:
 $STATE base $TARGET --sha "$(git rev-parse HEAD)"
 ```
 
-Dispatch the worker per the reuse limits: if the planner session is idle and
+Dispatch the worker per the reuse table: if the planner session is idle and
 its fill is `< 15 %`, continue it with `agent="issue-worker"` and record the
-same ID as `worker`; otherwise start a fresh worker session and record it as
-`worker`.
+same ID as `worker`; otherwise compact the planner session first
+(`sessions.compact`) and continue it the same way when the post-compaction
+estimate `after.percent` is `< 15 %`; otherwise start a fresh worker session
+and record it as `worker`.
 
 Only once the worker has reported, open the code review loop with
 `$STATE enter $TARGET --phase code_review` (refused without the base commit; a
@@ -380,8 +419,10 @@ missing dependency) comes back as the report and goes to the user.
 Once the code review loop is open, dispatch the **reviewer** as session B: if
 the `reviewer_a` session is idle and its fill is `< 15 %`, continue it;
 otherwise start a FRESH session B (it must not inherit session A's plan-review
-deliberations unless the 15 % rule explicitly reuses A). Record the resulting
-session as `reviewer_b`. The brief names the issue number, the plan file, the
+deliberations unless the 15 % rule explicitly reuses A — a compacted A is not
+an option here, because its summary would still carry those deliberations).
+Record the resulting session as `reviewer_b`. The brief names the issue
+number, the plan file, the
 diff range (`git diff <base>..<HEAD>`; the base is in `$STATE show $TARGET`),
 the changed files (`git diff --stat <base>..<HEAD>`), the touched test files
 and the plan's checklist. It checks test quality (forced execution, not a
@@ -448,6 +489,9 @@ which provider and model (visibility rule).
   closing. Do not restate its commands here.
 - `orchestration` owns multi-issue decomposition and the delegation brief
   components used in phases 3 and 4.
+- `session-context` owns the `sessions` MCP tools (`status`, `list`, `find`,
+  `compact`) and the meaning of their fields; the reuse policy lives in this
+  skill.
 - `grilling` owns the plan stress-test in phase 1.
 - `knowledge-persistence` owns the `docs/ai/` bootstrap order the planner reads.
 
