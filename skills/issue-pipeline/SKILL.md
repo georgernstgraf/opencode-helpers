@@ -66,9 +66,10 @@ satisfies the limit, and only three boundaries start fresh on purpose (table
 and rules below). The reviewer starts a fresh session for the Frage-Sieb
 (phase 1), recorded as `reviewer_a`, and does **not** carry it into the
 plan-review loop: phase 2 always starts a fresh reviewer session
-(replacing `reviewer_a`), so the plan review does not pay for the sieve's
-context. Within the plan-review loop the session is reused; **session B** is
-fresh for the code-review loop (see the Reviewer-B rule below for its one
+(replacing `reviewer_a`), because the plan review must not be anchored by the
+sieve's classifications and dropped answers — a compaction would keep them as
+the summary. Within the plan-review loop the session is reused; **session B**
+is fresh for the code-review loop (see the Reviewer-B rule below for its one
 exception). Reviewer independence lives in the context it does not share:
 neither reviewer session ever sees the planner's or worker's context. Within a
 loop the reviewer remembers only its own objections — a delta brief
@@ -138,9 +139,11 @@ run `compact` on request — thresholds and verdicts stay here):**
   re-pays onboarding input and thinking tokens. A compaction is not free
   either: it costs a summarising pass over the whole context and, because it
   keeps the last exchange, frees little right after a long turn — the `after`
-  estimate shows that before anything is committed to. On rotation use the
-  full brief plus pointers to the plan file, verdict files and state, as in
-  the phase fallbacks below.
+  estimate shows that before anything is committed to. When the guard forbids
+  a rotation because only a small remainder of the budget is left, the
+  over-limit session is continued as it is — no compaction, no fresh start —
+  for the remaining rounds. On rotation use the full brief plus pointers to
+  the plan file, verdict files and state, as in the phase fallbacks below.
 - Dispatch descriptions standardize on the role and issue, e.g.
   `Plan Issue #<N>`, `Frage-Sieb Issue #<N>`, `Plan-Review Issue #<N>`,
   `Implement Issue #<N>`, `Code-Review Issue #<N>` so `title_contains` can

@@ -232,6 +232,14 @@ class SessionReusePolicyTest(unittest.TestCase):
                        "only three boundaries start fresh on purpose"):
             self.assertIn(needle, flat(intro), needle)
 
+    def test_intro_justifies_the_fresh_plan_review_by_independence(self):
+        intro = between(self.skill, "Default split:", "**Session reuse limits")
+        self.assertIn(
+            "phase 2 always starts a fresh reviewer session "
+            "(replacing `reviewer_a`), because the plan review must not be "
+            "anchored by the sieve's classifications and dropped answers",
+            flat(intro))
+
     def test_table_has_an_over_limit_column_with_seven_rows(self):
         self.assertEqual(reuse_table(self.skill)[0],
                          ["Role", "Reuse only while", "Over the limit"])
@@ -307,6 +315,13 @@ class SessionReusePolicyTest(unittest.TestCase):
             "the `after` estimate shows that before anything is committed to",
         ):
             self.assertIn(needle, guard, needle)
+
+    def test_cost_guard_says_how_a_forbidden_rotation_ends_the_run(self):
+        guard = bullet(self.skill, "- **Cost guard for rotation:**")
+        self.assertIn(
+            "the over-limit session is continued as it is — no compaction, "
+            "no fresh start — for the remaining rounds",
+            guard)
 
     def test_mcp_bullet_separates_the_action_from_the_policy(self):
         mcp = bullet(self.skill, "- Read the numbers with the `sessions` MCP:")
@@ -399,6 +414,17 @@ class OrchestrationCompactionTest(unittest.TestCase):
         self.assertEqual(text.count("fresh sub-agent"), 1)
         self.assertLess(limit.index("`sessions.compact`"),
                         limit.index("otherwise dispatch a fresh sub-agent"))
+
+    def test_lead_states_the_limit_and_the_compaction_rule(self):
+        text = flat(ORCHESTRATION.read_text(encoding="utf-8"))
+        limit = between(
+            text, "**Session reuse limit.**", "**Work-order medium.**")
+        self.assertTrue(
+            limit.startswith(
+                "**Session reuse limit.** Reuse an existing sub-agent session "
+                "only up to a context fill of 30 %; over 30 %, compact first, "
+                "then decide."),
+            limit[:120])
 
 
 class TriageHandoffTest(unittest.TestCase):
