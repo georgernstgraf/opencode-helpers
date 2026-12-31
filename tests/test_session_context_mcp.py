@@ -126,7 +126,7 @@ class SessionContextMcpTest(ServerCase):
         timeout = compact_schema["properties"]["timeout_seconds"]
         self.assertEqual(
             (timeout["minimum"], timeout["maximum"], timeout["default"]),
-            (1, 600, 120),
+            (1, 600, 300),
         )
 
     def test_status_reports_fill_cost_and_uses_service_file(self):
@@ -344,12 +344,15 @@ class CompactToolTest(ServerCase):
                 "cost": 0.000421842,
                 "error": None,
             },
-            # 12500 (first prompt) + 344 (summary) + 1600 (kept exchange) = 14444
+            # 12500 (first prompt) + 344 (summary) + 1600 (kept turn, below
+            # the budget) = 14444
             "after": {
                 "tokens": 14444, "limit": 100000, "percent": 14.4, "headroom": 85556,
                 "estimated": True,
+                "capped": False,
                 "inputs": {"first_prompt_tokens": 12500, "summary_tokens": 344,
-                           "kept_turn_tokens": 1600},
+                           "kept_turn_tokens": 1600,
+                           "recent_budget_tokens": 20000},
             },
             "after_unavailable": None,
             "status_stale_until_next_step": True,
@@ -379,15 +382,19 @@ class CompactToolTest(ServerCase):
         payload = self._tool(mock, "compact", {"session_id": "ses_once"})
         self.assertEqual(payload["status"], "completed")
         self.assertEqual(payload["before"]["tokens"], 13400)
-        # Nothing is older than the kept exchange: after = before + summary.
+        # No step is older than the kept exchange: the first prompt stands in
+        # for it, and the 400-token answer stays below the budget.
         self.assertEqual(payload["after"], {
             "tokens": 13744, "limit": 100000, "percent": 13.7, "headroom": 86256,
             "estimated": True,
+            "capped": False,
             "inputs": {"first_prompt_tokens": 13000, "summary_tokens": 344,
-                       "kept_turn_tokens": 400},
+                       "kept_turn_tokens": 400, "recent_budget_tokens": 20000},
         })
 
-    def test_unusable_keep_id_frees_nothing(self):
+    def test_missing_keep_id_counts_the_budget_in_full(self):
+        """Without a usable keepID the tail is longer than the window shows:
+        the budget counts in full, not what the window would suggest."""
         turns = self._three_turns()
         mock = self._mock(
             sessions=[mock_api.session("ses_nokeep", "issue-planner", "No keepID", 3000),
@@ -402,12 +409,132 @@ class CompactToolTest(ServerCase):
         for session_id in ("ses_nokeep", "ses_orphan"):
             payload = self._tool(mock, "compact", {"session_id": session_id})
             self.assertEqual(payload["status"], "completed", session_id)
-            # conservative: 12500 + 344 + (15500 - 12500) = 15500 + 344
-            self.assertEqual(payload["after"]["inputs"], {
-                "first_prompt_tokens": 12500, "summary_tokens": 344,
-                "kept_turn_tokens": 3000,
+            # 12500 (first prompt) + 344 (summary) + 20000 (budget) — the
+            # window alone would suggest a kept turn of 3000.
+            self.assertEqual(payload["after"], {
+                "tokens": 32844, "limit": 100000, "percent": 32.8, "headroom": 67156,
+                "estimated": True,
+                "capped": True,
+                "inputs": {"first_prompt_tokens": 12500, "summary_tokens": 344,
+                           "kept_turn_tokens": 20000, "recent_budget_tokens": 20000},
             }, session_id)
-            self.assertEqual(payload["after"]["tokens"], 15500 + 344, session_id)
+
+    def _long_turn(self, latest_context):
+        """Two exchanges, then a last turn that starts from a context of
+        20000 and ends at `latest_context` — it added `latest_context` - 20000."""
+        return [
+            mock_api.message("msg_u1", "user"),
+            mock_api.assistant_step(800, 0, 100, cache_write=11700, message_id="msg_a1"),
+            mock_api.message("msg_u2", "user"),
+            mock_api.assistant_step(100, 18900, 1000, message_id="msg_a2"),
+            mock_api.message("msg_u3", "user"),
+            mock_api.assistant_step(200, latest_context - 5200, 5000, message_id="msg_a3"),
+        ]
+
+    def test_long_tail_is_capped_at_the_budget(self):
+        """A compaction keeps a budgeted tail of the last turn, however long
+        the turn is: above the budget the kept term is the budget."""
+        mock = self._mock(
+            sessions=[mock_api.session("ses_long", "issue-planner", "Long turn", 3000),
+                      mock_api.session("ses_edge", "issue-planner", "At the budget", 2000)],
+            messages={"ses_long": self._long_turn(80000),
+                      "ses_edge": self._long_turn(40000)},
+            compactions={"ses_long": self._new_compaction(),
+                         "ses_edge": self._new_compaction()},
+        )
+        capped = {
+            "tokens": 32844, "limit": 100000, "percent": 32.8, "headroom": 67156,
+            "estimated": True,
+            "inputs": {"first_prompt_tokens": 12500, "summary_tokens": 344,
+                       "kept_turn_tokens": 20000, "recent_budget_tokens": 20000},
+        }
+        payload = self._tool(mock, "compact", {"session_id": "ses_long"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["before"]["tokens"], 80000)
+        self.assertEqual(payload["after"], dict(capped, capped=True))
+        # A tail of exactly 20000 fits the budget: nothing was cut off.
+        payload = self._tool(mock, "compact", {"session_id": "ses_edge"})
+        self.assertEqual(payload["before"]["tokens"], 40000)
+        self.assertEqual(payload["after"], dict(capped, capped=False))
+
+    def test_keep_id_outside_the_window_counts_the_budget_in_full(self):
+        """A last turn longer than the 200-message window: keepID is stored,
+        but not among the newest 200 messages — the budget counts in full."""
+        filler = [mock_api.message("msg_f{}".format(n), "user") for n in range(200)]
+        mock = self._mock(
+            sessions=[mock_api.session("ses_huge", "issue-planner", "Huge turn", 3000)],
+            messages={"ses_huge": self._long_turn(80000)[:4] + filler + [
+                # 205 messages: keepID (index 2) is outside the newest 200
+                mock_api.assistant_step(200, 74800, 5000, message_id="msg_a3"),
+            ]},
+            compactions={"ses_huge": self._new_compaction(keep_id="msg_u2")},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_huge"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["before"]["tokens"], 80000)
+        self.assertEqual(payload["after"]["capped"], True)
+        self.assertEqual(payload["after"]["tokens"], 12500 + 344 + 20000)
+        self.assertIn(("desc", "200"), self._message_reads(mock))
+
+    def test_summary_counts_output_and_reasoning(self):
+        """Some providers bill the summary as reasoning (GLM: output 1,
+        reasoning 1671); both belong to the summary's size."""
+        mock = self._mock(
+            sessions=[mock_api.session("ses_glm", "issue-planner", "Reasoned summary", 3000)],
+            messages={"ses_glm": self._three_turns()},
+            compactions={"ses_glm": self._new_compaction(output=1, reasoning=1671)},
+        )
+        payload = self._tool(mock, "compact", {"session_id": "ses_glm"})
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["compaction"]["tokens"]["output"], 1)
+        self.assertEqual(payload["after"]["inputs"], {
+            "first_prompt_tokens": 12500, "summary_tokens": 1672,
+            "kept_turn_tokens": 1600, "recent_budget_tokens": 20000,
+        })
+        self.assertEqual(payload["after"]["tokens"], 12500 + 1672 + 1600)
+        self.assertFalse(payload["after"]["capped"])
+
+    def test_three_glm_compactions_as_measured(self):
+        """Three measured GLM compactions (pre-compaction context 72-198K
+        tokens, tails of 58-60K, summaries billed as reasoning) and the
+        estimates the budgeted formula gives for them."""
+        glm = {"id": "glm-5.4", "providerID": "zai-coding-plan"}
+        rows = [
+            # session, first prompt, pre-compaction C, tail C - C_prev,
+            # compaction output, compaction reasoning, expected estimate
+            ("ses_row1", 15372, 197932, 58823, 1, 1671, 37044),
+            ("ses_row2", 19245, 114602, 58406, 1, 3132, 42378),
+            ("ses_row3", 19245, 175994, 59796, 1, 3195, 42441),
+        ]
+        sessions, messages, compactions = [], {}, {}
+        for name, first, total, tail, output, reasoning, _ in rows:
+            sessions.append(mock_api.session(name, "issue-reviewer", "GLM", 3000, model=glm))
+            messages[name] = [
+                mock_api.message("msg_u1", "user"),
+                mock_api.assistant_step(1000, first - 1000, 1, message_id="msg_a1"),
+                mock_api.message("msg_u2", "user"),
+                # the step before the kept exchange ends at C - tail
+                mock_api.assistant_step(1000, total - tail - 2000, 1000, message_id="msg_a2"),
+                mock_api.message("msg_u3", "user"),
+                mock_api.assistant_step(1000, total - 7000, 6000, message_id="msg_a3"),
+            ]
+            compactions[name] = self._new_compaction(output=output, reasoning=reasoning)
+        mock = self._mock(
+            sessions=sessions, messages=messages, compactions=compactions,
+            models=[dict(glm, limit={"context": 200000})],
+        )
+        for name, first, total, tail, output, reasoning, expected in rows:
+            payload = self._tool(mock, "compact", {"session_id": name})
+            self.assertEqual(payload["status"], "completed", name)
+            self.assertEqual(payload["before"]["tokens"], total, name)
+            self.assertEqual(payload["after"]["inputs"], {
+                "first_prompt_tokens": first,
+                "summary_tokens": output + reasoning,
+                "kept_turn_tokens": 20000,
+                "recent_budget_tokens": 20000,
+            }, name)
+            self.assertTrue(payload["after"]["capped"], name)
+            self.assertEqual(payload["after"]["tokens"], expected, name)
 
     def test_unknown_model_limit_leaves_the_estimate_without_percent(self):
         mock = self._mock(
@@ -500,6 +627,95 @@ class CompactToolTest(ServerCase):
         self.assertFalse(payload["status_stale_until_next_step"])
         self.assertEqual(len(mock.posts), 1)
 
+    def test_two_failed_polls_then_a_good_one_still_complete(self):
+        """A failing poll must not hide a compaction that was triggered and
+        paid for: it counts as a non-terminal poll."""
+        mock = self._mock(
+            sessions=[mock_api.session("ses_flaky", "issue-planner", "Flaky reads", 3000)],
+            messages={"ses_flaky": self._three_turns()},
+            compactions={"ses_flaky": self._new_compaction()},
+        )
+        # Reads are counted after the POST: 1-3 are the polls, 4 and 5 the
+        # estimate's windows.
+        mock.fail_message_reads = {"ses_flaky": (1, 2)}
+        payload = self._tool(mock, "compact", {"session_id": "ses_flaky"})
+        seconds = payload["compaction"].pop("seconds")
+        self.assertGreaterEqual(seconds, 2.0)
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(payload["compaction"]["error"], None)
+        self.assertEqual(payload["after"]["tokens"], 14444)
+        polls = [("desc", "50")] * 3
+        self.assertEqual(
+            self._message_reads(mock, "ses_flaky"),
+            [("desc", "5")] + polls + [("asc", "10"), ("desc", "200")],
+        )
+        self.assertEqual(len(mock.posts), 1)
+
+    def test_three_failed_polls_in_a_row_end_in_a_timeout_that_says_so(self):
+        turns = self._three_turns()
+        boom = 'failed: HTTP 500 — {"_tag": "TestCase", "message": "boom"}'
+
+        def poll_error(session_id):
+            return {
+                "type": "poll read failed",
+                "message": "OpenCode API /api/session/{}/message?limit=50&order=desc ".format(session_id) + boom,
+            }
+
+        mock = self._mock(
+            sessions=[mock_api.session("ses_blind", "issue-planner", "Blind", 3000),
+                      mock_api.session("ses_deaf", "issue-planner", "Deaf", 2000),
+                      mock_api.session("ses_late", "issue-planner", "Late", 1000)],
+            messages={"ses_blind": list(turns), "ses_deaf": list(turns),
+                      "ses_late": list(turns)},
+            compactions={
+                "ses_blind": self._new_compaction(),
+                # seen `running` once, completed only on the third read
+                "ses_deaf": self._new_compaction(states=["running", "running", "completed"]),
+                "ses_late": self._new_compaction(),
+            },
+        )
+        polls = [("desc", "50")] * 3
+        before = {"tokens": 15500, "limit": 100000, "percent": 15.5, "headroom": 84500}
+
+        # Every read fails from the first poll on: nothing was ever seen.
+        mock.fail_message_reads = {"ses_blind": (1, None)}
+        payload = self._tool(mock, "compact", {"session_id": "ses_blind"})
+        del payload["compaction"]["seconds"]
+        self.assertEqual(payload, {
+            "found": True,
+            "session_id": "ses_blind",
+            "status": "timeout",
+            "before": before,
+            "compaction": {"id": "msg_c9", "state": None, "tokens": None,
+                           "cost": None, "error": poll_error("ses_blind")},
+            "after": None,
+            "after_unavailable": None,
+            "status_stale_until_next_step": False,
+        })
+        self.assertEqual(self._message_reads(mock, "ses_blind"), [("desc", "5")] + polls)
+
+        # Seen `running`, then every read fails: the last seen state stays.
+        mock.fail_message_reads = {"ses_deaf": (2, None)}
+        payload = self._tool(mock, "compact", {"session_id": "ses_deaf"})
+        del payload["compaction"]["seconds"]
+        self.assertEqual(payload["status"], "timeout")
+        self.assertEqual(payload["compaction"], {
+            "id": "msg_c9", "state": "running", "tokens": None, "cost": None,
+            "error": poll_error("ses_deaf"),
+        })
+        self.assertEqual(self._message_reads(mock, "ses_deaf"),
+                         [("desc", "5")] + [("desc", "50")] * 4)
+        self.assertEqual(len(mock.posts), 2)
+
+        # Fewer failures than three when the deadline passes: a plain timeout.
+        mock.fail_message_reads = {"ses_late": (1, None)}
+        payload = self._tool(
+            mock, "compact", {"session_id": "ses_late", "timeout_seconds": 1}
+        )
+        self.assertEqual(payload["status"], "timeout")
+        self.assertIsNone(payload["compaction"])
+        self.assertEqual(self._message_reads(mock, "ses_late"), [("desc", "5")] + polls[:2])
+
     def test_older_compaction_message_does_not_count_as_the_new_one(self):
         turns = self._three_turns()
         earlier = mock_api.compaction_script("msg_c1", output=999, keep_id="msg_u1")
@@ -517,7 +733,7 @@ class CompactToolTest(ServerCase):
         # The summary of the new compaction (344), not of the old one (999).
         self.assertEqual(payload["after"]["inputs"], {
             "first_prompt_tokens": 12500, "summary_tokens": 344,
-            "kept_turn_tokens": 1600,
+            "kept_turn_tokens": 1600, "recent_budget_tokens": 20000,
         })
         self.assertEqual(payload["after"]["tokens"], 14444)
 
@@ -630,7 +846,7 @@ class CompactToolTest(ServerCase):
         )
         # Reads are counted after the POST: 1 is the poll that sees the
         # completed message, 2 and 3 are the estimate's asc and desc window.
-        mock.fail_message_reads = {"ses_first_read": 2, "ses_second_read": 3}
+        mock.fail_message_reads = {"ses_first_read": (2, 2), "ses_second_read": (3, 3)}
         boom = 'failed: HTTP 500 — {"_tag": "TestCase", "message": "boom"}'
         expected = {
             "ses_first_read": (
@@ -714,12 +930,12 @@ class ApiClientTest(unittest.TestCase):
 
     def test_timeout_argument_defaults_and_clamps(self):
         argument = self.server._timeout_argument
-        self.assertEqual(argument({}), 120)
+        self.assertEqual(argument({}), 300)
         self.assertEqual(argument({"timeout_seconds": 45}), 45)
         self.assertEqual(argument({"timeout_seconds": 5000}), 600)
         self.assertEqual(argument({"timeout_seconds": -3}), 1)
-        self.assertEqual(argument({"timeout_seconds": 0}), 120)
-        self.assertEqual(argument({"timeout_seconds": "later"}), 120)
+        self.assertEqual(argument({"timeout_seconds": 0}), 300)
+        self.assertEqual(argument({"timeout_seconds": "later"}), 300)
 
 
 class SkillToolReferenceTest(ServerCase):

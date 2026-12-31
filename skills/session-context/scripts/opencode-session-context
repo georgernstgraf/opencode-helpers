@@ -43,12 +43,22 @@ MAX_LIMIT = 50
 SESSION_FETCH_LIMIT = 200
 RECENT_MESSAGES = 5
 
-COMPACT_DEFAULT_TIMEOUT = 120
+COMPACT_DEFAULT_TIMEOUT = 300
 COMPACT_MAX_TIMEOUT = 600
 COMPACT_POLL_SECONDS = 1.0
 COMPACT_POLL_MESSAGES = 50
+COMPACT_POLL_FAILURES_ALLOWED = 3
 FIRST_STEP_MESSAGES = 10
 HISTORY_MESSAGES = 200  # the message endpoint rejects a limit above 200
+# Empirical upper estimate of what a compaction retains of the last turn
+# (measured: about 16-18K tokens on three GLM compactions, whatever the
+# tail's size) — deliberately above that, so the estimate errs on the safe side.
+RECENT_CONTEXT_BUDGET_TOKENS = 20000
+
+# How the stored compaction message and the compact result name the outcomes.
+COMPLETED = "completed"
+FAILED = "failed"
+TIMEOUT = "timeout"
 
 STATUS_TOOL = {
     "name": "status",
@@ -150,8 +160,9 @@ COMPACT_TOOL = {
         "numbers as the status tool), compaction (message id, state, "
         "seconds, tokens and cost of the summarizing call, error) and after: "
         "a labelled ESTIMATE of the next context fill, derived from the "
-        "session's first prompt size, the summary length and the tokens of "
-        "the kept last turn (inputs reported); after_unavailable says why a "
+        "session's first prompt size, the summary length and the budgeted "
+        "tail of the kept last turn (inputs and `capped` reported); "
+        "after_unavailable says why a "
         "completed compaction has no estimate. After a completed compaction "
         "the status tool keeps reporting the stale pre-compaction fill until "
         "the session's next assistant step (status_stale_until_next_step). "
@@ -170,8 +181,10 @@ COMPACT_TOOL = {
                 "maximum": COMPACT_MAX_TIMEOUT,
                 "default": COMPACT_DEFAULT_TIMEOUT,
                 "description": (
-                    "How long to wait for the compaction to end; an idle "
-                    "session needs a few seconds."
+                    "How long to wait for the compaction to end. Measured: "
+                    "2.6 s at 24-40K tokens (deepseek-flash), 20-40 s at "
+                    "72-197K tokens (GLM); allow up to 600 for sessions of "
+                    "several hundred thousand tokens."
                 ),
             },
         },
@@ -390,7 +403,7 @@ def fetch_messages(api, session_id, limit, order):
     return messages if isinstance(messages, list) else []
 
 
-def _step(message):
+def assistant_message(message):
     """The message when it is an assistant step that carries token usage."""
     if (
         isinstance(message, dict)
@@ -401,13 +414,25 @@ def _step(message):
     return None
 
 
+def first_position(messages, matches):
+    """Index of the first message of a window that satisfies `matches`."""
+    for index, message in enumerate(messages):
+        if isinstance(message, dict) and matches(message):
+            return index
+    return None
+
+
+def first_match(messages, matches):
+    """The first message of a window that satisfies `matches`; else None."""
+    index = first_position(messages, matches)
+    return None if index is None else messages[index]
+
+
 def latest_step(api, session_id):
     """Latest finished assistant step (the one carrying token usage)."""
-    for message in fetch_messages(api, session_id, RECENT_MESSAGES, "desc"):
-        step = _step(message)
-        if step is not None:
-            return step
-    return None
+    return first_match(
+        fetch_messages(api, session_id, RECENT_MESSAGES, "desc"), assistant_message
+    )
 
 
 def _int(value):
@@ -417,17 +442,28 @@ def _int(value):
         return 0
 
 
-def _prompt_tokens(tokens):
-    """Prompt size of a step: input + cache.read + cache.write."""
+def session_model(session):
+    """The model reference of a session; {} when it carries none."""
+    return session.get("model") if isinstance(session.get("model"), dict) else {}
+
+
+def step_usage(tokens):
+    """The usage of one assistant step: its five reported counts plus `prompt`
+    (input + cache.read + cache.write) and `context` (prompt + output).
+    Missing parts count as 0."""
     cache = tokens.get("cache")
     if not isinstance(cache, dict):
         cache = {}
-    return _int(tokens.get("input")) + _int(cache.get("read")) + _int(cache.get("write"))
-
-
-def _context_tokens(tokens):
-    """Context of a step: its prompt plus what the model produced."""
-    return _prompt_tokens(tokens) + _int(tokens.get("output"))
+    usage = {
+        "input": _int(tokens.get("input")),
+        "cache_read": _int(cache.get("read")),
+        "cache_write": _int(cache.get("write")),
+        "output": _int(tokens.get("output")),
+        "reasoning": _int(tokens.get("reasoning")),
+    }
+    usage["prompt"] = usage["input"] + usage["cache_read"] + usage["cache_write"]
+    usage["context"] = usage["prompt"] + usage["output"]
+    return usage
 
 
 def _fill(used, limit):
@@ -440,19 +476,17 @@ def _fill(used, limit):
     }
 
 
+def step_fill(tokens, limit):
+    """The context-fill block of one assistant step against the model window."""
+    return _fill(step_usage(tokens)["context"], limit)
+
+
 def build_status(session, active, limits, step):
     session_id = session.get("id")
-    model = session.get("model") if isinstance(session.get("model"), dict) else {}
+    model = session_model(session)
     tokens = step.get("tokens") if isinstance(step, dict) and isinstance(step.get("tokens"), dict) else {}
-    cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
-    tokens_in = _int(tokens.get("input"))
-    cache_read = _int(cache.get("read"))
-    cache_write = _int(cache.get("write"))
-    output = _int(tokens.get("output"))
-    reasoning = _int(tokens.get("reasoning"))
-    prompt_tokens = tokens_in + cache_read + cache_write
-    used = prompt_tokens + output
-    fill = _fill(used, lookup_limit(limits, model))
+    usage = step_usage(tokens)
+    fill = step_fill(tokens, lookup_limit(limits, model))
 
     cumulative_tokens = session.get("tokens")
     if not isinstance(cumulative_tokens, dict):
@@ -464,10 +498,10 @@ def build_status(session, active, limits, step):
     last_step = None
     if isinstance(step, dict):
         last_step = {
-            "input": tokens_in,
-            "output": output,
-            "reasoning": reasoning,
-            "cache": {"read": cache_read, "write": cache_write},
+            "input": usage["input"],
+            "output": usage["output"],
+            "reasoning": usage["reasoning"],
+            "cache": {"read": usage["cache_read"], "write": usage["cache_write"]},
             "cost": step.get("cost"),
         }
 
@@ -486,7 +520,7 @@ def build_status(session, active, limits, step):
         "state": "active" if session_id in active else "idle",
         "outcome": session.get("outcome"),
         "updated_ms": (session.get("time") or {}).get("updated"),
-        "context": dict(fill, prompt_tokens=prompt_tokens),
+        "context": dict(fill, prompt_tokens=usage["prompt"]),
         "last_step": last_step,
         "cumulative": {
             "cost": session.get("cost"),
@@ -600,107 +634,139 @@ def run_find(args):
 # --------------------------------------------------------------------------
 
 
+def _is_terminal(state):
+    """Whether a compaction message's status is final."""
+    return state in (COMPLETED, FAILED)
+
+
+def _failure(exc):
+    """An exception as a short message: its text, or its class when empty."""
+    return str(exc) or type(exc).__name__
+
+
 def compaction_message(api, session_id, message_id):
     """The stored compaction message with the ack id; None until it exists.
 
     The id is what links the POST ack to the stored message. A session may
     hold older compaction messages from earlier runs — only the ack id counts.
     """
-    for message in fetch_messages(api, session_id, COMPACT_POLL_MESSAGES, "desc"):
-        if (
-            isinstance(message, dict)
-            and message.get("type") == "compaction"
-            and message.get("id") == message_id
-        ):
-            return message
-    return None
+    return first_match(
+        fetch_messages(api, session_id, COMPACT_POLL_MESSAGES, "desc"),
+        lambda message: message.get("type") == "compaction"
+        and message.get("id") == message_id,
+    )
 
 
 def await_compaction(api, session_id, message_id, started, timeout):
-    """Poll until the compaction ends: (message, outcome).
+    """Poll until the compaction ends: (message, outcome, failure).
 
     The first poll is immediate, then one every COMPACT_POLL_SECONDS. The
     outcome is the message's own `completed` or `failed`, or `timeout` — then
     `message` is what was last seen (possibly None: nothing appeared yet).
+
+    A failing read counts as a non-terminal poll, up to
+    COMPACT_POLL_FAILURES_ALLOWED in a row: the compaction was triggered and
+    paid for, a broken read must not hide it. Past that the outcome is
+    `timeout` and `failure` says why: {"type": "poll read failed", ...}.
     """
     deadline = started + timeout
+    message, failure, failures = None, None, 0
     while True:
-        message = compaction_message(api, session_id, message_id)
-        state = message.get("status") if message is not None else None
-        if state in ("completed", "failed"):
-            return message, state
+        try:
+            seen = compaction_message(api, session_id, message_id)
+        except Exception as exc:  # noqa: BLE001 - a broken read must not hide the compaction
+            failures += 1
+            failure = {"type": "poll read failed", "message": _failure(exc)}
+            if failures >= COMPACT_POLL_FAILURES_ALLOWED:
+                return message, TIMEOUT, failure
+        else:
+            failures, failure = 0, None
+            message = seen
+            state = message.get("status") if message is not None else None
+            if _is_terminal(state):
+                return message, state, None
         now = time.monotonic()
         if now >= deadline:
-            return message, "timeout"
+            return message, TIMEOUT, None
         time.sleep(min(COMPACT_POLL_SECONDS, deadline - now))
 
 
-def build_compaction(message_id, message, seconds):
-    """What was last seen of the compaction message; None until it exists."""
-    if message is None:
+def build_compaction(message_id, message, seconds, failure=None):
+    """What was last seen of the compaction message.
+
+    None until the message exists — unless `failure` says why polling gave
+    up: then the block exists with the last seen state (None when nothing was
+    seen) and that failure as `error`.
+    """
+    if message is None and failure is None:
         return None
-    tokens = message.get("tokens")
+    tokens = message.get("tokens") if message is not None else None
     usage = None
     if isinstance(tokens, dict):
-        cache = tokens.get("cache")
-        usage = {
-            "input": _int(tokens.get("input")),
-            "cache_read": _int(cache.get("read") if isinstance(cache, dict) else None),
-            "output": _int(tokens.get("output")),
-        }
+        counts = step_usage(tokens)
+        usage = {key: counts[key] for key in ("input", "cache_read", "output")}
     return {
         "id": message_id,
-        "state": message.get("status") or "unknown",
+        "state": (message.get("status") or "unknown") if message is not None else None,
         "seconds": round(seconds, 2),
         "tokens": usage,
-        "cost": message.get("cost"),
-        "error": message.get("error"),
+        "cost": message.get("cost") if message is not None else None,
+        "error": failure if failure is not None
+        else (message.get("error") if message is not None else None),
     }
 
 
 def first_prompt_tokens(api, session_id):
     """Prompt size of the session's first assistant step; None without one."""
-    for message in fetch_messages(api, session_id, FIRST_STEP_MESSAGES, "asc"):
-        step = _step(message)
-        if step is not None:
-            return _prompt_tokens(step["tokens"])
-    return None
+    first = first_match(
+        fetch_messages(api, session_id, FIRST_STEP_MESSAGES, "asc"), assistant_message
+    )
+    return None if first is None else step_usage(first["tokens"])["prompt"]
 
 
-def context_before_keep(api, session_id, keep_id):
-    """Context of the latest assistant step older than message `keep_id`.
+def context_tokens_before_keep(window, position):
+    """Context tokens of the last finished assistant step older than the
+    message at `position` of a newest-first window; None without one."""
+    step = first_match(window[position + 1:], assistant_message)
+    return None if step is None else step_usage(step["tokens"])["context"]
 
-    None when the id is unknown or no such step is in the window (the
-    newest HISTORY_MESSAGES — more the API does not hand out).
+
+def kept_turn_tokens(window, keep_id, before_tokens, base):
+    """(kept, capped): what the last turn added to the pre-compaction context,
+    cut at RECENT_CONTEXT_BUDGET_TOKENS.
+
+    The compaction summarizes the older messages and keeps a budgeted tail of
+    the turn that starts at the message `keep_id` names. `window` holds the
+    newest HISTORY_MESSAGES messages of the session, `before_tokens` the
+    context of its latest step and `base` the session's first prompt.
+
+    Without a usable keepID — missing, or not in the window — the tail is
+    longer than the window shows and the budget counts in full (`capped`).
+    Without an assistant step older than keepID the first prompt stands in
+    for it.
     """
-    if not keep_id:
-        return None
-    messages = fetch_messages(api, session_id, HISTORY_MESSAGES, "desc")
+    budget = RECENT_CONTEXT_BUDGET_TOKENS
     position = None
-    for index, message in enumerate(messages):
-        if isinstance(message, dict) and message.get("id") == keep_id:
-            position = index
-            break
+    if keep_id:
+        position = first_position(window, lambda message: message.get("id") == keep_id)
     if position is None:
-        return None
-    for message in messages[position + 1:]:
-        step = _step(message)
-        if step is not None:
-            return _context_tokens(step["tokens"])
-    return None
+        return budget, True
+    previous = context_tokens_before_keep(window, position)
+    if previous is None:
+        previous = base
+    tail = before_tokens - previous
+    return max(0, min(tail, budget)), tail > budget
 
 
 def estimate_after(api, session_id, before, message, limit):
     """(fill, reason): the labelled estimate of the next context fill after a
     completed compaction — or (None, why there is none).
 
-        next context ~ first prompt tokens + summary tokens
-                       + (context of the latest step
-                          - context of the step before the kept exchange)
+        next context ~ first prompt tokens + summary tokens + kept turn tokens
 
-    The compaction keeps the last user/assistant exchange, i.e. everything
-    newer than the message named by `metadata.keepID`, and summarizes the
-    rest. Without a usable keepID nothing counts as freed (conservative).
+    The compaction replaces the older messages by a summary (what the
+    provider billed as output plus reasoning) and keeps a budgeted tail of
+    the last turn — see `kept_turn_tokens`.
 
     The compaction is over when this runs, and a failed read must not hide
     it: every read gets one attempt, and an error becomes the reason.
@@ -708,27 +774,30 @@ def estimate_after(api, session_id, before, message, limit):
     if before is None:
         return None, "no finished assistant step"
     tokens = message.get("tokens")
-    summary = _int(tokens.get("output")) if isinstance(tokens, dict) else 0
+    summary = 0
+    if isinstance(tokens, dict):
+        usage = step_usage(tokens)
+        summary = usage["output"] + usage["reasoning"]
     metadata = message.get("metadata")
     keep_id = metadata.get("keepID") if isinstance(metadata, dict) else None
     try:
         base = first_prompt_tokens(api, session_id)
-        previous = None if base is None else context_before_keep(api, session_id, keep_id)
+        window = fetch_messages(api, session_id, HISTORY_MESSAGES, "desc")
     except Exception as exc:  # noqa: BLE001 - the finished compaction must survive
-        return None, "estimate read failed: {}".format(str(exc) or type(exc).__name__)
+        return None, "estimate read failed: " + _failure(exc)
     if base is None:
         return None, "no finished assistant step among the first {} messages".format(
             FIRST_STEP_MESSAGES
         )
-    if previous is None:
-        previous = base
-    kept = max(before["tokens"] - previous, 0)
+    kept, capped = kept_turn_tokens(window, keep_id, before["tokens"], base)
     fill = _fill(base + summary + kept, limit)
     fill["estimated"] = True
+    fill["capped"] = capped
     fill["inputs"] = {
         "first_prompt_tokens": base,
         "summary_tokens": summary,
         "kept_turn_tokens": kept,
+        "recent_budget_tokens": RECENT_CONTEXT_BUDGET_TOKENS,
     }
     return fill, None
 
@@ -754,9 +823,9 @@ def _compact_result(session_id, status, found, before=None, compaction=None,
         "compaction": compaction,
         "after": after,
         "after_unavailable": (
-            after_unavailable if status == "completed" and after is None else None
+            after_unavailable if status == COMPLETED and after is None else None
         ),
-        "status_stale_until_next_step": status == "completed",
+        "status_stale_until_next_step": status == COMPLETED,
     }
 
 
@@ -775,21 +844,21 @@ def run_compact(args):
         # acknowledge it like an immediate one — nothing in the response says so.
         return _compact_result(session_id, "busy", True)
     step = latest_step(api, session_id)
-    context = build_status(session, active, model_limits(api), step)["context"]
-    limit = context["limit"]
-    before = _fill(context["tokens"], limit) if step is not None else None
+    limit = lookup_limit(model_limits(api), session_model(session))
+    before = step_fill(step["tokens"], limit) if step is not None else None
 
     started = time.monotonic()
     ack = api.post("/api/session/{}/compact".format(urllib.parse.quote(session_id, safe="")), {})
     message_id = ack.get("id") if isinstance(ack, dict) else None
     if not message_id:
         raise RuntimeError("compaction of {} returned no message id".format(session_id))
-    message, outcome = await_compaction(api, session_id, message_id, started, timeout)
-    compaction = build_compaction(message_id, message, time.monotonic() - started)
+    message, outcome, failure = await_compaction(api, session_id, message_id, started, timeout)
+    compaction = build_compaction(message_id, message, time.monotonic() - started, failure)
     after, reason = (None, None)
-    if outcome == "completed":
+    if outcome == COMPLETED:
         after, reason = estimate_after(api, session_id, before, message, limit)
     return _compact_result(session_id, outcome, True, before, compaction, after, reason)
+
 
 
 # --------------------------------------------------------------------------

@@ -28,8 +28,9 @@ class MockOpenCode:
         self.compactions = dict(compactions or {})
         self.requests = []
         self.acks = []
-        # session id -> from this message read on (counted after the compact
-        # POST, 1 = the first poll) every read fails with a 500
+        # session id -> (first, last): the message reads numbered first..last
+        # after the compact POST (1 = the first poll; last None = every later
+        # read) fail with a 500
         self.fail_message_reads = {}
         self.port = None
         self._reads_since_post = {}
@@ -130,8 +131,10 @@ class MockOpenCode:
                 "limit",
             )
         reads = self._advance_compaction(session_id)
-        fail_from = self.fail_message_reads.get(session_id)
-        if reads is not None and fail_from is not None and reads >= fail_from:
+        failing = self.fail_message_reads.get(session_id)
+        if reads is not None and failing is not None and (
+            failing[0] <= reads and (failing[1] is None or reads <= failing[1])
+        ):
             return 500, {"_tag": "TestCase", "message": "boom"}
         messages = list(self.messages.get(session_id) or [])
         if order != "asc":
@@ -270,20 +273,22 @@ def assistant_step(prompt_input, cache_read, output, cost=0.002, reasoning=50,
     return step
 
 
-def compaction_script(message_id, states=None, output=344, prompt_input=635,
-                      cache_read=40064, cost=0.000421842, keep_id="msg_keep",
-                      error=None):
+def compaction_script(message_id, states=None, output=344, reasoning=0,
+                      prompt_input=635, cache_read=40064, cost=0.000421842,
+                      keep_id="msg_keep", error=None):
     """How a session's compaction behaves after the POST.
 
     `states` is what the stored message looks like on the reads that follow
     the POST (the last entry sticks): None = not stored yet, otherwise
     `running`, `completed` or `failed`. The other fields are the completed
-    record — usage and cost of the summarizing call, and the `keepID`.
+    record — usage and cost of the summarizing call (some providers bill the
+    summary as `reasoning`) and the `keepID`.
     """
     return {
         "id": message_id,
         "states": list(states or ["completed"]),
         "output": output,
+        "reasoning": reasoning,
         "prompt_input": prompt_input,
         "cache_read": cache_read,
         "cost": cost,
@@ -309,7 +314,7 @@ def compaction_message(spec, state):
             "summary": "<template>\n## Objective\n- …</template>",
             "tokens": {"cache": {"read": spec["cache_read"], "write": 0},
                        "input": spec["prompt_input"], "output": spec["output"],
-                       "reasoning": 0},
+                       "reasoning": spec["reasoning"]},
             "cost": spec["cost"],
             "model": {"id": "deepseek-flash", "providerID": "deepseek",
                       "variant": "default"},

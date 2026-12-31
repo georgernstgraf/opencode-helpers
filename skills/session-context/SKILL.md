@@ -46,7 +46,7 @@ It talks to the local OpenCode v2 API:
 | `status` | `session_id` (required) | one session's telemetry; `{found: false}` when missing |
 | `list` | `agent`, `directory`, `title_contains`, `parent_id`, `exclude`, `limit` | newest-first sessions with telemetry |
 | `find` | same as `list`, but at least one of `agent`/`directory`/`title_contains`/`parent_id` is required | candidates for rediscovery after a resume |
-| `compact` | `session_id` (required), `timeout_seconds` (1–600, default 120) | outcome of one compaction plus a labelled estimate of the new fill |
+| `compact` | `session_id` (required), `timeout_seconds` (1–600, default 300) | outcome of one compaction plus a labelled estimate of the new fill |
 
 `directory` matches the session directory or a parent directory;
 `title_contains` is a case-insensitive substring; `exclude` omits session IDs;
@@ -111,7 +111,13 @@ the session. Flow:
    stored compaction message every second (the first poll immediately) until
    it is `completed` or `failed`, or until `timeout_seconds` pass. The message
    is matched by the id in the POST ack — a session may hold older compaction
-   messages from earlier runs.
+   messages from earlier runs. A failing poll counts as a non-terminal one,
+   up to three in a row.
+
+How long a compaction takes, measured: 2.6 s at 24–40K tokens
+(deepseek-flash), 20–40 s until the next message at 72–197K tokens (GLM).
+Allow `timeout_seconds` up to 600 for sessions of several hundred thousand
+tokens.
 
 Result of a completed compaction (`before`, `compaction` and `after` are
 `null` where they do not apply):
@@ -130,7 +136,9 @@ Result of a completed compaction (`before`, `compaction` and `after` are
   "after": {
     "tokens": 14439, "limit": 1048576, "percent": 1.4, "headroom": 1034137,
     "estimated": true,
-    "inputs": {"first_prompt_tokens": 12285, "summary_tokens": 289, "kept_turn_tokens": 1865}
+    "capped": false,
+    "inputs": {"first_prompt_tokens": 12285, "summary_tokens": 289,
+               "kept_turn_tokens": 1865, "recent_budget_tokens": 20000}
   },
   "after_unavailable": null,
   "status_stale_until_next_step": true
@@ -149,6 +157,10 @@ Result of a completed compaction (`before`, `compaction` and `after` are
   `error` carries the server's `{type, message}` verbatim. For `timeout` it is
   the last state seen, or `null` when the message never appeared. It is `null`
   for `busy` and `not_found`.
+- A `timeout` after three failed polls in a row keeps the compaction block:
+  `state` is what was last seen (`null` when nothing was) and `error` is
+  `{"type": "poll read failed", "message": …}`. The compaction was triggered
+  all the same; its outcome is unknown.
 - `after` exists only for `completed`, and only when the session's latest
   finished assistant step and its first one could be read.
 - `after_unavailable` says why a `completed` compaction has no estimate; it is
@@ -167,43 +179,58 @@ a completed compaction `status` still reports the pre-compaction fill, hence
 session's next assistant step.
 
 **`after` is an estimate, not a measurement** (`estimated: true`). The
-compaction keeps the last user/assistant exchange and summarizes everything
-older, so:
+compaction replaces the older messages by a summary and keeps a budgeted tail
+of the last turn, so:
 
     after.tokens = first_prompt_tokens + summary_tokens + kept_turn_tokens
 
 - `first_prompt_tokens` — prompt of the session's first assistant step, a
   per-session stand-in for the fixed overhead (system prompt, tools).
-- `summary_tokens` — `compaction.tokens.output`.
-- `kept_turn_tokens` — `before.tokens` minus the context of the last assistant
-  step older than the message `metadata.keepID` names. Without a usable
-  `keepID` (missing, or outside the newest 200 messages) nothing counts as
-  freed: the first prompt stands in for that step, which gives
-  `before.tokens + summary_tokens` whenever the context is not smaller than
-  the first prompt.
+- `summary_tokens` — `compaction.tokens.output + tokens.reasoning`; some
+  providers (GLM) bill the summary as reasoning.
+- `kept_turn_tokens` — what the last turn added to the context: `before.tokens`
+  minus the context of the last assistant step older than the message
+  `metadata.keepID` names, cut at the budget. Without an assistant step older
+  than `keepID` the first prompt stands in for it.
+- `recent_budget_tokens` — that budget, 20000.
+- `capped` — `true` when the budget counted in full: the turn is longer than
+  the budget, or `keepID` is missing or not among the newest 200 messages, so
+  the tail is longer than the tool can see.
 
-The three inputs are reported so the caller can judge the number. A compaction
-right after a long turn frees little or nothing — the estimate can be higher
-than `before.tokens`. Never read `after.tokens` as the measured fill; the
-first `status` call after another step is.
+The inputs are reported so the caller can judge the number. Never read
+`after.tokens` as the measured fill; the first `status` call after another
+step is.
 
 Call `compact` only on a session the caller may change: from then on the
-session's model sees the summary instead of the older messages.
+session's model sees the summary and the budgeted tail instead of the older
+messages.
 
 ## Measured limits
 
 Against OpenCode v2.7.0 (2026-12-31):
 
-- The message endpoint caps `limit` at 200; above it the API answers
-  `HTTP 400 InvalidRequestError`. `order` must be `asc` or `desc`. The session
-  list has no such cap (`limit=1000` is accepted).
+- The message endpoint answers `{data, cursor: {previous, next}}` and caps
+  `limit` at 200; above it the API answers `HTTP 400 InvalidRequestError`.
+  `order` must be `asc` or `desc`. The session list has no such cap
+  (`limit=1000` is accepted).
+- `cursor` cannot be combined with `order` (400 `InvalidCursorError`). Older
+  pages were not reachable in one try — unverified; the tool reads the newest
+  200 messages only.
 - The estimate looks for the kept turn in the newest 200 messages. When the
-  last turn alone is longer than that window, `metadata.keepID` is outside it;
-  the tool cannot find the step before the kept exchange and falls back to the
-  conservative estimate (nothing counted as freed).
+  last turn alone is longer than that window, `metadata.keepID` is outside it
+  and the budget counts in full (`capped: true`).
+- The tail a compaction retains is budgeted: the summary is a checkpoint with
+  a `<recent-context>` section that renders the messages from `keepID` up to
+  the compaction, truncated. Three measured GLM compactions retained about
+  16–18K tokens each, whatever the tail's size (58–60K); the budget of 20000
+  sits deliberately above that.
 - `list` and `find` see only the 200 newest sessions of the host. That is the
   server's own `SESSION_FETCH_LIMIT` (pre-existing), not an API cap; older
   sessions are invisible to both tools.
+- The tool is visible to sessions only after the opencode server reconnected
+  its MCP servers (the MCP processes are long-lived and shared by all
+  sessions). A session whose catalog lacks `tools.sessions.compact` runs an
+  older server process.
 
 ## Registration
 
