@@ -111,8 +111,8 @@ the session. Flow:
    stored compaction message every second (the first poll immediately) until
    it is `completed` or `failed`, or until `timeout_seconds` pass. The message
    is matched by the id in the POST ack — a session may hold older compaction
-   messages from earlier runs. A failing poll counts as a non-terminal one,
-   up to three in a row.
+   messages from earlier runs. Two failed polls in a row are tolerated; the
+   third ends the wait as a `timeout` that says so.
 
 How long a compaction takes, measured: 2.6 s at 24–40K tokens
 (deepseek-flash), 20–40 s until the next message at 72–197K tokens (GLM).
@@ -192,7 +192,7 @@ of the last turn, so:
   minus the context of the last assistant step older than the message
   `metadata.keepID` names, cut at the budget. Without an assistant step older
   than `keepID` the first prompt stands in for it.
-- `recent_budget_tokens` — that budget, 20000.
+- `recent_budget_tokens` — the cap on the kept turn, 20000.
 - `capped` — `true` when the budget counted in full: the turn is longer than
   the budget, or `keepID` is missing or not among the newest 200 messages, so
   the tail is longer than the tool can see.
@@ -222,8 +222,12 @@ Against OpenCode v2.7.0 (2026-12-31):
 - The tail a compaction retains is budgeted: the summary is a checkpoint with
   a `<recent-context>` section that renders the messages from `keepID` up to
   the compaction, truncated. Three measured GLM compactions retained about
-  16–18K tokens each, whatever the tail's size (58–60K); the budget of 20000
-  sits deliberately above that.
+  16–18K tokens each, whatever the tail's size (58–60K). The server keeps
+  about 15000 estimated tokens (`keep`, configurable; about 60000
+  characters); the cap of 20000 sits above the measured values and holds
+  from about 3 characters per token on. A token-dense tail (JSON, number
+  tables, non-Latin text) retains more than the cap, so the estimate can
+  also be too low — the next `status` read shows the truth.
 - `list` and `find` see only the 200 newest sessions of the host. That is the
   server's own `SESSION_FETCH_LIMIT` (pre-existing), not an API cap; older
   sessions are invisible to both tools.

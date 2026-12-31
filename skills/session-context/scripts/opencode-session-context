@@ -50,9 +50,11 @@ COMPACT_POLL_MESSAGES = 50
 COMPACT_POLL_FAILURES_ALLOWED = 3
 FIRST_STEP_MESSAGES = 10
 HISTORY_MESSAGES = 200  # the message endpoint rejects a limit above 200
-# Empirical upper estimate of what a compaction retains of the last turn
-# (measured: about 16-18K tokens on three GLM compactions, whatever the
-# tail's size) — deliberately above that, so the estimate errs on the safe side.
+# Cap on what a compaction retains of the last turn. The server keeps about
+# 15000 estimated tokens of it (`keep`, configurable; about 60000 characters).
+# Measured: about 16-18K real tokens on three GLM compactions, 3.3-3.4
+# characters per token. A token-dense tail retains more, so the estimate can
+# also be too low — the next status read shows the truth.
 RECENT_CONTEXT_BUDGET_TOKENS = 20000
 
 # How the stored compaction message and the compact result name the outcomes.
@@ -664,10 +666,11 @@ def await_compaction(api, session_id, message_id, started, timeout):
     outcome is the message's own `completed` or `failed`, or `timeout` — then
     `message` is what was last seen (possibly None: nothing appeared yet).
 
-    A failing read counts as a non-terminal poll, up to
-    COMPACT_POLL_FAILURES_ALLOWED in a row: the compaction was triggered and
-    paid for, a broken read must not hide it. Past that the outcome is
-    `timeout` and `failure` says why: {"type": "poll read failed", ...}.
+    A failing read counts as a non-terminal poll: polling gives up after
+    COMPACT_POLL_FAILURES_ALLOWED failed reads in a row (two are tolerated) —
+    the compaction was triggered and paid for, a broken read must not hide
+    it. Then the outcome is `timeout` and `failure` says why:
+    {"type": "poll read failed", ...}.
     """
     deadline = started + timeout
     message, failure, failures = None, None, 0

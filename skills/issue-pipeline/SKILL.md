@@ -145,8 +145,9 @@ run `compact` on request — thresholds and verdicts stay here):**
   mid-step, and not when only a small remainder of the phase or round budget
   is left (for example the final review round before close) — a fresh session
   re-pays onboarding input and thinking tokens. A compaction is not free
-  either: it costs a summarising pass over the whole context and, because it
-  keeps the last exchange, frees little right after a long turn — the `after`
+  either: it costs a summarising pass over the whole context and, right
+  after a long turn, frees less than the drop to a summary suggests — the
+  server keeps a budgeted tail of that turn — the `after`
   estimate shows that before anything is committed to. When the guard forbids
   a rotation because only a small remainder of the budget is left, the
   over-limit session is continued as it is — no compaction, no fresh start —

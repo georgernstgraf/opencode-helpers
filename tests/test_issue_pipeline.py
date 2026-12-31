@@ -323,7 +323,8 @@ class SessionReusePolicyTest(unittest.TestCase):
             "a fresh session re-pays onboarding input and thinking tokens",
             "A compaction is not free either",
             "summarising pass over the whole context",
-            "keeps the last exchange, frees little right after a long turn",
+            "frees less than the drop to a summary suggests",
+            "server keeps a budgeted tail of that turn",
             "the `after` estimate shows that before anything is committed to",
         ):
             self.assertIn(needle, guard, needle)
