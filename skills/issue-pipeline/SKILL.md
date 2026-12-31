@@ -133,7 +133,9 @@ run `compact` on request — thresholds and verdicts stay here):**
   boundary, a dead session, a session that is not idle, a refused or failed
   compaction) → dispatch fresh with the role's full brief and record the
   returned session ID immediately with
-  `$STATE session $TARGET --role ... --id ...`.
+  `$STATE session $TARGET --role ... --id ...`. A session whose fill cannot
+  be read (`context.percent` is `null`, unknown model limit) takes path (3) —
+  a fresh session with the full brief.
 - Missing ID after a resume: `sessions.find` with the role's agent, the
   repository directory and `#<N>` in `title_contains` (dispatch descriptions
   carry the issue number). Reuse the newest idle candidate that satisfies the

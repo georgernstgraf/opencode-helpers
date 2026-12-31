@@ -379,6 +379,14 @@ class SessionReusePolicyTest(unittest.TestCase):
             "the cost guard below forbids a rotation",
             dispatch)
 
+    def test_dispatch_sends_an_unreadable_fill_down_the_fresh_path(self):
+        dispatch = bullet(self.skill, "- Before dispatching a role:")
+        self.assertIn(
+            "A session whose fill cannot be read (`context.percent` is "
+            "`null`, unknown model limit) takes path (3) — a fresh session "
+            "with the full brief",
+            dispatch)
+
     def test_pointer_hands_the_mcp_fields_to_session_context(self):
         pointers = between(self.skill, "## Pointers", "## Done when")
         for needle in (
