@@ -34,10 +34,18 @@ It talks to the local OpenCode v2 API:
 - `GET /api/session/active` — currently running sessions.
 - `GET /api/session/{id}/message?limit=5&order=desc` — latest finished
   assistant step with token usage (lighter than the full `/context` payload).
+  An interrupted/failed assistant step carries no `tokens`, and trailing
+  shell/idle messages can push the last finished step out of that window, so
+  the search widens to `limit=50` then `limit=200` before reporting no step
+  (a session with a real fill must never be reported as 0 %).
   `limit` must be 1–200 and `order` `asc` or `desc`; anything else is a 400.
 - `POST /api/session/{id}/compact` with the JSON body `{}` — triggers a
   compaction; used by the `compact` tool only.
-- `GET /api/model` — model `limit.context`, cached in the MCP process.
+- `GET /api/model` — model `limit.context`, cached in the MCP process. It
+  lists only currently available models, so `~/.cache/opencode/models.json`
+  (OpenCode's models.dev cache; `OPENCODE_MODELS_FILE` overrides the path) fills
+  in missing `(provider, model)` limits for retired model IDs without
+  overriding `/api/model`. Still-unknown models yield `percent: null`.
 
 ## Tools
 

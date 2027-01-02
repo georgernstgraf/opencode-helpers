@@ -42,6 +42,12 @@ DEFAULT_LIMIT = 10
 MAX_LIMIT = 50
 SESSION_FETCH_LIMIT = 200
 RECENT_MESSAGES = 5
+# A newest-first read that finds no finished assistant step widens to these
+# windows before reporting none: an interrupted step (no tokens) plus trailing
+# shell/idle messages can hide the last finished step behind the 5-message
+# window (observed: 9 messages deep).
+FALLBACK_MESSAGES = 50
+DEFAULT_MODELS_FILE = os.path.expanduser("~/.cache/opencode/models.json")
 
 COMPACT_DEFAULT_TIMEOUT = 300
 COMPACT_MAX_TIMEOUT = 600
@@ -304,8 +310,53 @@ def api_client():
 _MODEL_LIMITS = None
 
 
+def _context_limit(model):
+    """A model's context-window size from its `limit` block, or None."""
+    if not isinstance(model, dict):
+        return None
+    limit = model.get("limit")
+    context = None
+    if isinstance(limit, dict):
+        context = limit.get("context")
+    elif isinstance(limit, (int, float)):
+        context = limit
+    if not isinstance(context, (int, float)) or context <= 0:
+        return None
+    return int(context)
+
+
+def model_cache_limits():
+    """Model context limits from OpenCode's models.dev cache, {} if unreadable.
+
+    `/api/model` lists only currently available models, so sessions on retired
+    model IDs (for example after a provider renames or drops one) have no
+    entry there. The cache still carries many of them.
+    """
+    path = os.environ.get("OPENCODE_MODELS_FILE") or DEFAULT_MODELS_FILE
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    limits = {}
+    for provider, entry in data.items():
+        if not isinstance(entry, dict):
+            continue
+        models = entry.get("models")
+        if not isinstance(models, dict):
+            models = entry
+        for model_id, model in models.items():
+            context = _context_limit(model)
+            if context is not None:
+                limits[(provider, model_id)] = context
+    return limits
+
+
 def model_limits(api):
-    """Cached map of model context limits from /api/model."""
+    """Cached map of model context limits from /api/model, with the
+    models.dev cache filling gaps for models no longer listed there."""
     global _MODEL_LIMITS
     if _MODEL_LIMITS is not None:
         return _MODEL_LIMITS
@@ -321,24 +372,21 @@ def model_limits(api):
         for model in models:
             if not isinstance(model, dict):
                 continue
-            limit = model.get("limit")
-            context = None
-            if isinstance(limit, dict):
-                context = limit.get("context")
-            elif isinstance(limit, (int, float)):
-                context = limit
-            if not isinstance(context, (int, float)) or context <= 0:
+            context = _context_limit(model)
+            if context is None:
                 continue
             model_id = model.get("id")
             provider = model.get("providerID") or model.get("provider")
             if model_id:
-                limits[(provider, model_id)] = int(context)
-                by_id.setdefault(model_id, []).append(int(context))
+                limits[(provider, model_id)] = context
+                by_id.setdefault(model_id, []).append(context)
     for model_id, values in by_id.items():
         unique = sorted(set(values))
         if len(unique) == 1:
             limits.setdefault((None, model_id), unique[0])
             limits.setdefault(model_id, unique[0])
+    for key, context in model_cache_limits().items():
+        limits.setdefault(key, context)
     _MODEL_LIMITS = limits
     return limits
 
@@ -431,10 +479,26 @@ def first_match(messages, matches):
 
 
 def latest_step(api, session_id):
-    """Latest finished assistant step (the one carrying token usage)."""
-    return first_match(
+    """Latest finished assistant step (the one carrying token usage).
+
+    Reads the newest 5 messages first. An interrupted/failed assistant step
+    carries no `tokens`, and trailing shell/idle messages can push the last
+    finished step further back; the search therefore widens to 50 then 200
+    messages before reporting that there is no step (0 fill would otherwise be
+    fabricated for a session with a real fill).
+    """
+    step = first_match(
         fetch_messages(api, session_id, RECENT_MESSAGES, "desc"), assistant_message
     )
+    if step is not None:
+        return step
+    for limit in (FALLBACK_MESSAGES, HISTORY_MESSAGES):
+        step = first_match(
+            fetch_messages(api, session_id, limit, "desc"), assistant_message
+        )
+        if step is not None:
+            return step
+    return None
 
 
 def _int(value):

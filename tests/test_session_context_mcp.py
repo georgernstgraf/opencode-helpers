@@ -33,9 +33,12 @@ def load_server():
 class ServerCase(unittest.TestCase):
     """Drives the server over stdio: one process, one JSON-RPC message list."""
 
-    def _call(self, messages, service_url, service_file=None):
+    def _call(self, messages, service_url, service_file=None, models_file=None):
         payload = "\n".join(json.dumps(m) for m in messages) + "\n"
         env = dict(os.environ)
+        # Hermetic by default: never read the host's models.dev cache unless a
+        # test supplies its own fixture.
+        env["OPENCODE_MODELS_FILE"] = models_file or "/nonexistent/models.json"
         if service_file is not None:
             env["OPENCODE_SERVICE_FILE"] = service_file
         else:
@@ -252,6 +255,88 @@ class SessionContextMcpTest(ServerCase):
         self.assertIsNone(payload["context"]["percent"])
         self.assertIsNone(payload["context"]["limit"])
         self.assertIsNone(payload["context"]["headroom"])
+
+    def _models_file(self, data):
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8"
+        )
+        self.addCleanup(os.unlink, tmp.name)
+        json.dump(data, tmp)
+        tmp.close()
+        return tmp.name
+
+    def test_retired_model_limit_falls_back_to_models_cache(self):
+        mock = self._fixture()
+        self.addCleanup(mock.stop)
+        mock.models = []
+        models_file = self._models_file({
+            "deepseek": {"models": {
+                "deepseek-flash": {"limit": {"context": 100000}},
+            }},
+        })
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "status",
+                           "arguments": {"session_id": "ses_planner"}},
+            }],
+            mock.url,
+            models_file=models_file,
+        )
+        payload = json.loads(out[0]["result"]["content"][0]["text"])
+        self.assertEqual(payload["context"]["limit"], 100000)
+        self.assertEqual(payload["context"]["percent"], 50.2)
+        self.assertEqual(payload["context"]["headroom"], 49800)
+
+    def test_api_model_limit_wins_over_models_cache(self):
+        mock = self._fixture()
+        self.addCleanup(mock.stop)
+        models_file = self._models_file({
+            "deepseek": {"models": {
+                "deepseek-flash": {"limit": {"context": 200000}},
+            }},
+        })
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "status",
+                           "arguments": {"session_id": "ses_planner"}},
+            }],
+            mock.url,
+            models_file=models_file,
+        )
+        payload = json.loads(out[0]["result"]["content"][0]["text"])
+        self.assertEqual(payload["context"]["limit"], 100000)
+        self.assertEqual(payload["context"]["percent"], 50.2)
+
+    def test_fill_survives_an_interrupted_step_and_trailing_messages(self):
+        mock = self._fixture()
+        self.addCleanup(mock.stop)
+        mock.messages["ses_planner"] = [
+            mock_api.assistant_step(1000, 49000, 200, cost=0.002),
+            {"type": "assistant", "content": [],
+             "finish": "error", "error": {"type": "aborted"}},
+            {"type": "idle", "outcome": "interrupted"},
+            {"type": "shell"}, {"type": "shell"},
+            {"type": "idle", "outcome": "failed"},
+        ]
+        out = self._call(
+            [{
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "status",
+                           "arguments": {"session_id": "ses_planner"}},
+            }],
+            mock.url,
+        )
+        payload = json.loads(out[0]["result"]["content"][0]["text"])
+        self.assertEqual(payload["context"]["tokens"], 50200)
+        self.assertEqual(payload["context"]["percent"], 50.2)
+        self.assertEqual(payload["last_step"]["output"], 200)
+        reads = [
+            int(r["query"]["limit"][-1]) for r in mock.requests
+            if r["path"] == "/api/session/ses_planner/message"
+        ]
+        self.assertEqual(reads[:2], [5, 50])
 
     def test_missing_service_file_surfaces_an_error(self):
         out = self._call(
