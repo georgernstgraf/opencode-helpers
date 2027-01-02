@@ -3,13 +3,20 @@ type: Decisions
 title: Architectural Decisions
 description: Architectural and technical decisions still in force, with rationale.
 tags: [helpers, decisions]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-31T19:25:10Z }
+generated: { by: opencode/knowledge-persistence, at: 2027-01-02T04:45:00Z }
+verified: { by: opencode/knowledge-persistence, at: 2027-01-02T04:45:00Z }
 status: stable
 ---
 # Architectural Decisions
 
 Records architectural and technical decisions with rationale.
 Each entry documents WHAT was decided and WHY.
+
+## 2027-01-02: `sessions`-MCP: Füllung überlebt unterbrochene Schritte und stillgelegte Modelle (#185)
+- **Choice**: `latest_step()` liest zuerst die jüngsten 5 Nachrichten und weitet die Suche bei keinem fertigen Schritt auf 50 und dann 200 aus (Endpunkt-Maximum), bevor es keinen Schritt meldet. `model_limits()` füllt fehlende `(provider, model)`-Limits aus OpenCode's models.dev-Cache `~/.cache/opencode/models.json` (`OPENCODE_MODELS_FILE` überschreibt den Pfad); `/api/model` behält Vorrang.
+- **Reason**: Ein unterbrochener/failed Assistant-Schritt trägt keine `tokens`; nachfolgende `shell`-/`idle`-Nachrichten schoben den letzten fertigen Schritt aus dem 5-Nachrichten-Fenster, und `status` meldete `0 %` für eine real gefüllte Session (`ses_d3c7c80…` auf elite: 0,0 % statt 13,5 %). `/api/model` kennt nur verfügbare Modelle, daher hatten 69 von 241 elite-Sessions auf stillgelegten IDs `percent: null`.
+- **Tradeoff**: Der Fallback auf den models.dev-Cache ist eine Näherung (dortige Limits können von früheren Provider-Werten abweichen, z. B. `deepseek/deepseek-v4-flash` 1 000 000 statt 1 048 576); 3 Sessions mit `cortecs/deepseek-v4-flash` fehlen auch im Cache und bleiben `null`. Die weite Nachrichtensuche läuft nur, wenn die 5er-Lesung keinen Schritt findet.
+- **Verification**: `tests/test_session_context_mcp.py` um 3 Fälle erweitert (unterbrochener Schritt + nachfolgende Nachrichten → echter Fill; Cache-Fallback; `/api/model` gewinnt); Suite 367 Tests OK; Live-Lauf gegen elite: `ses_d3c7c80…` 13,5 %, `ses_06a258dd…` (cortecs/glm-5.2) 4,4 % statt zuvor `null`.
 
 ## 2026-12-31: `sessions`-MCP: Telemetrie plus genau eine Aktion (`compact`) — überlimitierte Rollen-Sessions werden kompaktiert, bevor sie ersetzt werden (#185)
 - **Choice**: Das `sessions`-MCP behält seine drei Telemetrie-Tools unverändert und bekommt ein Schreib-Tool, `compact`: Es verweigert eine beschäftigte (busy) Session, sendet `{}` per POST, liest die `compaction`-Nachricht mit der Ack-ID, bis `completed` / `failed` / Timeout vorliegt, und liefert `before` (Füllung vor der Kompaktierung), `compaction` (id, state, seconds, tokens, cost, error), `after` und `after_unavailable`. Zwei fehlgeschlagene Leseversuche am Stück werden toleriert; der dritte beendet das Warten als `timeout`, der das meldet. **Überschrieben wird damit in der Entscheidung #172 (2026-12-17) nur eine Klausel — die, dass das MCP keine Session mutiert; alles Übrige dort gilt weiter**: Die Telemetrie-Tools liefern nur Daten, und weder Schwellen noch ein Wiederverwendungs-Urteil liegen im MCP.

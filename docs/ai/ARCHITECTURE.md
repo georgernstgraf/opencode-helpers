@@ -3,12 +3,13 @@ type: Architecture
 title: Architecture
 description: Living structural map of the system.
 tags: [helpers, architecture]
-generated: { by: opencode/knowledge-persistence, at: 2026-12-31T19:25:10Z }
+generated: { by: opencode/knowledge-persistence, at: 2027-01-02T04:45:00Z }
+verified: { by: opencode/knowledge-persistence, at: 2027-01-02T04:45:00Z }
 status: stable
 ---
 # Architecture
 
-Living structural map of the system as of 2026-12-31.
+Living structural map of the system as of 2027-01-02.
 Overwritten when structural changes occur during a session.
 
 ## Overview
@@ -64,7 +65,7 @@ eleven days; see DECISIONS 2026-12-30, #182).
 | `skills/issue-workflow/scripts/issue-status.py` | Single writer for GitHub's native issue status (stdlib only): `show [--state open|all]`, `set <N> <status>` (explicit transition, may go backwards; refuses closing names/`Draft`/unknowns/closed issues; reads every write back) and `sync [<N>] [--dry-run]` (forward-only catch-up repository-wide or for one issue; closed issue exits 2 with the `set` message, foreign statuses are skipped/counted, drops PRs, paginates 100/page; exit 3 on ignored writes); a non-object JSON body from `gh api` raises `expected an issue object from gh api` (one stderr line, exit 4). Rules and mapping live in `issue-workflow`, "Ticket Status (second axis)" |
 | `skills/deepseek-search/scripts/opencode-deepseek-search` | MCP server (Python 3, stdlib only) providing the `deepseek_search` tool: DeepSeek Search API primary, SearXNG chain as fallback; routes SearXNG-only parameters (category/engines/pageno/safesearch) straight to the fallback |
 | `skills/searxng/scripts/opencode-searxng` | MCP server (Python 3, stdlib only) providing the `searxng_search` tool with category/engine/time-range/safesearch filtering — still the tool on hosts that run SearXNG only (school) |
-| `skills/session-context/scripts/opencode-session-context` | MCP server (Python 3, stdlib only) — telemetry plus exactly one action (`compact`) — registered as `sessions` (tools `status`/`list`/`find`/`compact`): context fill (`tokens`/`limit`/`percent`/`headroom`), last-step and cumulative tokens/cost per OpenCode session via the local v2 API (`~/.local/state/opencode/service.json`); `compact` refuses a busy session, POSTs `{}` to `/api/session/{id}/compact` and returns `before`, `compaction`, `after` (an estimate) and `after_unavailable`; no thresholds or verdicts — the issue pipeline owns reuse policy (#185) |
+| `skills/session-context/scripts/opencode-session-context` | MCP server (Python 3, stdlib only) — telemetry plus exactly one action (`compact`) — registered as `sessions` (tools `status`/`list`/`find`/`compact`): context fill (`tokens`/`limit`/`percent`/`headroom`), last-step and cumulative tokens/cost per OpenCode session via the local v2 API (`~/.local/state/opencode/service.json`); the step search widens 5 → 50 → 200 messages past interrupted token-less steps, and model limits fall back from `/api/model` (available models only) to the models.dev cache `~/.cache/opencode/models.json` (override `OPENCODE_MODELS_FILE`); `compact` refuses a busy session, POSTs `{}` to `/api/session/{id}/compact` and returns `before`, `compaction`, `after` (an estimate) and `after_unavailable`; no thresholds or verdicts — the issue pipeline owns reuse policy (#185) |
 | `skills/searxng/searxng-search.sh` | Canonical SearXNG search logic (also the fallback backend of `deepseek-search`): prioritized engine chain against the SearXNG instance chain (`brave` → `google` → `mwmbl,searchmysite` → token-gated `braveapi`), returns JSON on stdout |
 | `skills/full-sync/scripts/full-sync.sh` | Multi-repo sync: fetch every remote, fast-forward/rebase clean checkouts onto their upstream, prune dead secondary remotes, `svn up`; never commits or pushes. `--host-steps` refreshes the host: apt update/upgrade, restart of the configured user services, reboot when pending — gated on a clean sync report |
 | `skills/grading-shared/read-anrede.sh` | Anrede-Gate: liest `<subject>-T/<kohorte>/anrede.txt` und gibt `Du`/`Sie` aus; fehlt/leer/ungültig → Exit 1 mit deutscher Meldung. Einzige Autorität für die Anrede in `repograde`, `knowledge-assessment`, `knowledge-exam`, `projectgrade` |
@@ -88,7 +89,7 @@ the script (precedent: `skills/full-sync/scripts/test-full-sync.sh`).
 | `tests/deepseek_search_mock.py` | In-process mock of the DeepSeek Search API (`POST /v1/tools/search`), scriptable per request (status/body/queue) |
 | `tests/test_deepseek_search_mcp.py` | Provider chain end to end: DeepSeek success, missing key, every fallback trigger (402/408/429/5xx/network/empty), fatal 4xx, SearXNG-only routing, operator/`time_range` mapping, query truncation, envelope keys |
 | `tests/session_context_mock.py` | In-process mock of the local OpenCode v2 session API (`/api/session`, `/active`, `/message`, `/api/model`) |
-| `tests/test_session_context_mcp.py` | `sessions` MCP protocol (`initialize`/`tools/list`/`tools/call`), context fill formula + percent/headroom, missing session/model handling, list/find filters + exclude, active flag, service-file auth/normalization |
+| `tests/test_session_context_mcp.py` | `sessions` MCP protocol (`initialize`/`tools/list`/`tools/call`), context fill formula + percent/headroom, missing session/model handling, retired-model limit fallback from the models.dev cache (with `OPENCODE_MODELS_FILE` fixture, `/api/model` precedence), fill after an interrupted token-less step with trailing messages, list/find filters + exclude, active flag, service-file auth/normalization |
 | `tests/test_skill_frontmatter.py` | Visibility guard: hidden skills carry `metadata.opencode/autoinvoke: false`, no inert `slash:` field, exactly one advertised search skill |
 | `tests/test_emit_grade_tsv.py` | `emit-grade-tsv.py`: Roster-Reihenfolge, Spaltenlayout/Zeiträume (inkl. Jahreswechsel), Rundung, 0 für fehlende Abgaben, read-only Probelauf, Warnung + Anhängen bei Abgaben ohne Roster-Eintrag, Abbruch bei gemischten Arten und widersprüchlichen Maximalpunkten |
 | `tests/test_verify_practice_points.py` | `verify-practice-points.py`: hermetische synthetische Lauf-Ordner (Temp-Verzeichnis) für grünen Lauf mit Nichtabgeber und Dezimalpunkten, Summen-/E-Mail-/`noten.tsv`-Abweichungen, Stale-`EMAIL.json` (B1), Punkt- statt Komma-Notation (B3), `--max`, `--quiet` und Read-only-Assertion |
